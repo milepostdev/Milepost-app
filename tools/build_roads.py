@@ -11,11 +11,13 @@ xy=lambda p:(p[0]*KX,p[1]*KY)
 d=lambda a,b:math.dist(xy(a),xy(b))
 SUF={'AV':'Ave','ST':'St','RD':'Rd','DR':'Dr','LN':'Ln','CI':'Cir','CR':'Cir','CT':'Ct','BD':'Blvd','PL':'Pl','WY':'Way','PY':'Pkwy','TR':'Trl','HY':'Hwy','TE':'Ter','AL':'Aly','LP':'Loop'}
 def pretty(n):
-    n=re.sub(r'\s+',' ',n.strip()); n=re.sub(r'^(CR|CO RD|CO LANE|COUNTY ROAD|CO LN) ','',n)
+    n=re.sub(r'\s+',' ',n.strip()); lane=re.match(r'(CO LANE|CO LN|COUNTY LANE) ',n)
+    n=re.sub(r'^(CR|CO RD|CO LANE|COUNTY LANE|COUNTY ROAD|CO LN) ','',n)
+    if lane: return pretty(n if '.' in n else n+'.00').replace('CR ','CL ')
     m=re.fullmatch(r'([A-Z]{0,2}|\d+)\.(\d\d?)([A-Z]?)',n)
     if m: 
-        fr=m[2].rstrip('0'); return 'County Rd '+m[1]+('.'+fr if fr else '')+m[3]
-    if re.fullmatch(r'\d+|[A-Z]{1,2}',n): return 'County Rd '+n
+        fr=m[2].rstrip('0'); return 'CR '+m[1]+('.'+fr if fr else '')+m[3]
+    if re.fullmatch(r'\d+(\.\d+)?|[A-Z]{1,2}',n): return 'CR '+n
     n=re.sub(r'(?<=[A-Z])BD$',' BD',n) if n.endswith('EBD') else n
     w=n.split(' ')
     if len(w)>1 and w[-1] in SUF: w[-1]=SUF[w[-1]]
@@ -29,6 +31,17 @@ def hname(r):
     if r=='050Z': return 'US 50 Business'
     if r=='109B': return 'CO 109 Spur'
     return ('US ' if n in(24,40,50,160,287,350,385) else 'CO ')+str(n)
+CROW=[a for a in 'ABCDEFGHJKLMNPRSTUVWXYZ']+['AA','BB','CC','DD','EE','FF']
+def crowley(raw):
+    # Crowley County codes: odd numbers are north-south lanes (33 is Lane 17), even are lettered roads (16 is Road G).
+    # Checked against Census names with tools/audit.py.
+    m=re.fullmatch(r'(?:CR )?(\d+)(?:\.(\d+))?',raw.strip())
+    if not m or int(m[1])<1: return None
+    n=int(m[1]);fr=(m[2] or '').rstrip('0');fr='.'+fr if fr else ''
+    if n%2: return f'CL {(n+1)//2}{fr}'
+    k=(n-4)//2
+    return f'CR {CROW[k]}{fr}' if 0<=k<len(CROW) else None
+def rname(a): return (a['FIPSCOUNTY']=='Crowley' and crowley(a['ROUTENAME'])) or pretty(a['ROUTENAME'])
 lines=[]
 # highways: join consecutive segments; break on location gaps
 g=C.defaultdict(list)
@@ -52,7 +65,7 @@ g=C.defaultdict(list)
 for f in loc:
     a=f['attributes']
     for p in f['geometry']['paths']:
-        if len(p)>1: g[(pretty(a['ROUTENAME']),a['FIPS'],a['FIPSCOUNTY'])].append([list(v[:2]) for v in p])
+        if len(p)>1: g[(rname(a),a['FIPS'],a['FIPSCOUNTY'])].append([list(v[:2]) for v in p])
 for (n,j,c),ps in sorted(g.items()):
     while ps:
         q=ps.pop(0);go=True
