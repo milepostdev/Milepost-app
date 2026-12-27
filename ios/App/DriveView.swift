@@ -26,6 +26,13 @@ struct DriveView: View {
             }
             .foregroundStyle(.primary).padding(20) }
         }
+        .overlay(alignment: .bottom) {
+            if let h = drive.hello {
+                Text(h).font(.title.bold()).foregroundStyle(.white).multilineTextAlignment(.center)
+                    .padding(22).frame(maxWidth: .infinity).background(Color(red: 0.7, green: 0.07, blue: 0.25), in: .rect(cornerRadius: 16))
+                    .padding(16).allowsHitTesting(false)
+            }
+        }
         .fullScreenCover(isPresented: Binding(get: { agreed != agreeVersion }, set: { _ in })) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {

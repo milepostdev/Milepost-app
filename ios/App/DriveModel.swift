@@ -14,9 +14,13 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var address: String?
     var addressFeet = 0
     var message: String?
+    var hello: String?
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
     @ObservationIgnored private var looking = false
+    /// Messages that show for a few seconds when someone drives past a spot, once per pass.
+    @ObservationIgnored private let spots = [(at: CLLocation(latitude: 38.40195, longitude: -104.61665), miles: 0.35, say: "I love you, Brent")]
+    @ObservationIgnored private var passed = Set<Int>()
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var engine: RoadEngine?
     @ObservationIgnored private var areas = Set<String>()
@@ -104,6 +108,13 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         fix = engine?.locate(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
                              course: loc.course >= 0 ? loc.course : nil, mph: speed)
         coordinate = loc.coordinate
+        for (i, s) in spots.enumerated() {
+            let d = s.at.distance(from: loc) / 1609.344
+            if d > 1.5 { passed.remove(i) } else if d < s.miles, passed.insert(i).inserted {
+                hello = s.say
+                Task { try? await Task.sleep(for: .seconds(12)); hello = nil }
+            }
+        }
         lookUp(loc, mph: speed)
         push()
     }
