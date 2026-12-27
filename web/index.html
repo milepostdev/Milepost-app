@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="icon.png"><style>[hidden]{display:none!important}</style></head><body>
 <title>Milepost drive display</title>
-<meta name="claude:search" content="Milepost, a driving display that shows the highway, milepost, next cross street, posted speed limit and current speed. This page plays a simulated drive on real roads in Bent, Otero and Crowley counties, Colorado. Dark screen with a green highway guide sign.">
+<meta name="claude:search" content="Milepost, a driving display that shows the highway, milepost, next cross street, posted speed limit and current speed. This page plays a simulated drive on real roads in eight eastern Colorado counties. Dark screen with a green highway guide sign.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@500;700;900&display=swap" rel="stylesheet">
 <style>
@@ -18,10 +18,17 @@ h1,p,h2{margin:0}
 .mid{display:grid;gap:18px}
 .next p:first-child{color:var(--dim);font-size:19px}
 #street{font-size:clamp(46px,14vw,92px);line-height:1;font-weight:900;overflow-wrap:break-word;min-height:1em}
+#words,#pos{font-size:clamp(20px,5.6vw,28px);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#words{color:#ff8f86}
+#words:empty{display:none}
+#key{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+#key label{flex:1 1 220px}
+#key input{display:block;width:100%;min-height:48px;font:500 16px Overpass,Arial,sans-serif;padding:6px 12px;border-radius:10px;border:2px solid #5a6a65;background:#17201d;color:#fff}
 #dist{font-size:clamp(34px,9vw,56px);font-weight:700;font-variant-numeric:tabular-nums;color:var(--go)}
 svg{display:block;width:100%;height:112px}
 .low{display:flex;justify-content:space-between;align-items:center;gap:20px}
 #mph{font-size:clamp(76px,22vw,120px);line-height:.95;font-weight:900;font-variant-numeric:tabular-nums}
+.spd{text-align:right}
 .limit{background:#fff;color:#000;border-radius:10px;width:112px;padding:12px 0 6px;text-align:center;box-shadow:inset 0 0 0 4px #fff,inset 0 0 0 7px #000;font-weight:900;font-size:19px;line-height:1.05}
 .limit b{display:block;font-size:62px;line-height:1.05}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
@@ -34,29 +41,58 @@ button.main{background:var(--sign);border-color:#fff}
 <main>
 <section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir">&nbsp;</p></div><p id="mp"></p></section>
 <section class="mid">
-<div class="next"><p>Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p></div>
-<div class="low"><div><p id="mph">0</p><p>mph</p></div><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div></div>
+<div class="next"><p>Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="words"></p><p id="pos">&nbsp;</p></div>
+<div class="low"><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><div class="spd"><p id="mph">0</p><p>mph</p></div></div>
 </section>
 <svg id="strip" role="img" aria-label="Cross streets ahead"></svg>
-<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select></div>
+<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="w3w" hidden>Add what3words</button></div>
+<form id="key" hidden><label for="kin">what3words key<input id="kin" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save key</button><button type="button" id="kdel">Remove</button></form>
 <p id="note"></p>
 </main>
 <script src="engine.js"></script>
 <script>
 {
 const $=id=>document.getElementById(id),E=RoadEngine,hosted=/claude/.test(location.hostname)||location.protocol==='file:';
-const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1]];
+const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1],['US 287 north into Lamar','US 287',60,77.5,1],['I-70 east, Burlington','I-70',430,445,1]];
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
-$('gps').hidden=hosted;
-$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Bent, Otero and Crowley counties. Your location stays on this device. Keep this screen open while driving.';
-let eng,demo,playing=true,watch=null,last=null;
+$('gps').hidden=$('w3w').hidden=hosted;
+$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you add what3words. Keep this screen open while driving.';
+let eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   $('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
-  $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):'Bent, Otero and Crowley only';
+  $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):'Covers eight eastern Colorado counties';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
   const n=f?.ahead[0];$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
   strip(f);
 }
+// Phones sometimes leave speed out of a reading, so work it out from the distance since the last one.
+let prev=null,held=0;
+function speedOf(p){
+  const c=p.coords,t=p.timestamp,q=prev;prev={la:c.latitude,lo:c.longitude,t};
+  if(Number.isFinite(c.speed)&&c.speed>=0)return held=c.speed*2.23694;
+  const h=q?(t-q.t)/3.6e6:0;if(h<=0)return held;if(h>10/3600)return held=0;
+  const mi=Math.hypot((c.latitude-q.la)*E.ky,(c.longitude-q.lo)*E.kx),v=mi/h;
+  return held=c.accuracy<25&&v<150?held*.4+(v<2?0:v)*.6:held;
+}
+const place=(la,lo)=>$('pos').textContent=la.toFixed(6)+', '+lo.toFixed(6);
+// what3words squares are ten feet wide, so words are only shown when slow enough for them to be true.
+async function words(la,lo,mph){
+  here=[la,lo];if(!wkey)return;
+  const far=p=>Math.hypot((p[0]-here[0])*E.ky,(p[1]-here[1])*E.kx)*5280;
+  if(mph>8){wat=null;$('words').textContent='what3words shows when you stop';return}
+  if(wbusy||(wat&&far(wat)<10))return;
+  wbusy=true;const at=[la,lo];
+  try{const r=await fetch(`https://api.what3words.com/v3/convert-to-3wa?coordinates=${la.toFixed(6)}%2C${lo.toFixed(6)}`,{headers:{'X-Api-Key':wkey}}),j=await r.json();
+    if(watch==null)return;
+    if(j.words&&far(at)<15){wat=at;$('words').textContent='///'+j.words}
+    else if(!j.words){wat=at;$('words').textContent=r.status===402?'This what3words plan does not include addresses':r.status===401?'what3words did not accept that key':'what3words is not available'}
+  }catch{$('words').textContent='what3words needs a signal'}finally{setTimeout(()=>wbusy=false,1500)}
+}
+try{wkey=localStorage.getItem('w3w')||''}catch{}
+const klabel=()=>{$('w3w').textContent=wkey?'what3words key':'Add what3words';$('kdel').hidden=!wkey};klabel();
+$('w3w').onclick=()=>{$('key').hidden=!$('key').hidden;if(!$('key').hidden)$('kin').focus()};
+const setKey=k=>{wkey=k;wat=null;try{k?localStorage.setItem('w3w',k):localStorage.removeItem('w3w')}catch{}$('kin').value='';$('key').hidden=true;$('words').textContent='';klabel()};
+$('key').onsubmit=e=>{e.preventDefault();const k=$('kin').value.trim();if(k)setKey(k)};$('kdel').onclick=()=>setKey('');
 function strip(f){
   const s=$('strip'),w=s.clientWidth||360,a=f?.ahead||[],span=Math.max(.4,(a.at(-1)?.miles||1)*1.15),X=m=>30+m/span*(w-60);
   let h=`<rect x="0" y="42" width="${w}" height="26" fill="var(--road)"/><path d="M0 55H${w}" stroke="var(--go)" stroke-width="2" stroke-dasharray="14 10"/>`,prev=-999;
@@ -73,14 +109,14 @@ function tick(t){
   if((demo.b-demo.m)*g<0)return pick(+$('route').value);
   let i=l.p.findIndex(p=>p[2]>demo.m);if(i<1)i=1;const A=l.p[i-1],B=l.p[i],q=(demo.m-A[2])/(B[2]-A[2]||1);
   const c=(Math.atan2((B[0]-A[0])*g*E.kx,(B[1]-A[1])*g*E.ky)*180/Math.PI+360)%360;
-  if(t-(demo.t||0)>200){demo.t=t;show(eng.locate(A[1]+q*(B[1]-A[1]),A[0]+q*(B[0]-A[0]),c,Math.max(5,demo.v)),demo.v)}
+  if(t-(demo.t||0)>200){demo.t=t;const la=A[1]+q*(B[1]-A[1]),lo=A[0]+q*(B[0]-A[0]);place(la,lo);show(eng.locate(la,lo,c,Math.max(5,demo.v)),demo.v)}
 }
 $('play').onclick=()=>{playing=!playing;last=null;$('play').textContent=playing?'Pause':'Play'};
 $('route').onchange=e=>{pick(+e.target.value);playing=true;$('play').textContent='Pause'};
 $('gps').onclick=async()=>{
-  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
-  eng.last=-1;eng.sign=0;show(null,0);$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
-  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;const v=(c.speed||0)*2.23694;show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v)},
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;$('words').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
+  eng.last=-1;eng.sign=0;show(null,0);$('pos').textContent='';$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
+  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;const v=speedOf(p);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);words(c.latitude,c.longitude,v)},
     e=>{$('note').textContent=e.code===1?'Location is blocked. Allow it for this site in your phone settings, then reload.':'Waiting for a GPS signal.'},{enableHighAccuracy:true,maximumAge:0});
   const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&watch!=null)wake()});
 };

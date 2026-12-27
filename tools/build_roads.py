@@ -1,11 +1,11 @@
 """Builds roads.json from CDOT layers. usage: build_roads.py rawdir out.json
 Every road is a line: pts [lon,lat,measure(mi)], crossings [measure,name], highways also speeds [from,to,mph]."""
-import json,sys,re,math,collections as C
+import json,sys,re,math,glob,collections as C
 from shapely.geometry import LineString,Point
 from shapely.strtree import STRtree
 raw,out=sys.argv[1:3]
-L=lambda f:json.load(open(f'{raw}/{f}.json'))['features']
-hw=L('dlnio6')+L('f4yhen'); loc=L('gcpola')+L('5nakdi')+L('on6w0i')
+L=lambda pre:[f for x in sorted(glob.glob(f'{raw}/{pre}*.json')) for f in json.load(open(x))['features']]
+hw=L('hw'); loc=L('loc')
 KX=math.cos(math.radians(38.05))*69.172; KY=68.99   # miles per degree
 xy=lambda p:(p[0]*KX,p[1]*KY)
 d=lambda a,b:math.dist(xy(a),xy(b))
@@ -23,9 +23,12 @@ def pretty(n):
     return ' '.join(f(t) for t in w)
 def hname(r):
     n=int(r[:3])
+    if r=='070A': return 'I-70'
+    if r in('070P','070Q'): return 'I-70 Spur'
+    if r=='024D': return 'Old US 24'
     if r=='050Z': return 'US 50 Business'
     if r=='109B': return 'CO 109 Spur'
-    return ('US ' if n in(50,350) else 'CO ')+str(n)
+    return ('US ' if n in(24,40,50,160,287,350,385) else 'CO ')+str(n)
 lines=[]
 # highways: join consecutive segments; break on location gaps
 g=C.defaultdict(list)

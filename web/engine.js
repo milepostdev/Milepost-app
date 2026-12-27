@@ -35,7 +35,7 @@ class RoadEngine{
   }
   dir(l,c){
     if(!this.sign)return'';
-    if(l.k==='h'){const n=+l.n.split(' ')[1],a=l.p[0],b=l.p.at(-1),up=(n%2?b[1]-a[1]:b[0]-a[0])*this.sign>0;
+    if(l.k==='h'){const n=+l.n.match(/\d+/)[0],a=l.p[0],b=l.p.at(-1),up=(n%2?b[1]-a[1]:b[0]-a[0])*this.sign>0;
       return n%2?(up?'Northbound':'Southbound'):(up?'Eastbound':'Westbound')}
     return c==null?'':['Northbound','Eastbound','Southbound','Westbound'][Math.floor((c+45)/90)%4];
   }
