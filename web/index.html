@@ -186,11 +186,13 @@ async function keepOn(){
 for(const n of ['click','touchend','visibilitychange'])document.addEventListener(n,()=>{if(watch!=null)keepOn()});
 // Highways cover the whole state and load first. Local roads come in squares about six miles across, nearest first,
 // and each one is kept on the phone so an area you have been to works without signal.
-// First visit: agree to the disclaimer before anything starts. Change AGREE if its wording changes, so everyone is asked again.
-const AGREE='2026-12-26';let agreed=false;try{agreed=localStorage.getItem('agreed')===AGREE}catch{}
+// Every time the app is opened: agree to the disclaimer before anything starts. The one exception is a phone reloading
+// the page in the middle of a drive (running within the last ten minutes), so it never covers the screen while moving.
+let agreed=false;try{agreed=Date.now()-(+localStorage.getItem('running')||0)<6e5}catch{}
+let beat=0;const running=()=>{if(Date.now()-beat>2e4){beat=Date.now();try{localStorage.setItem('running',beat)}catch{}}};
 if(!hosted&&!agreed){
   $('gt').innerHTML=document.querySelector('footer p').innerHTML;$('gate').hidden=false;document.querySelector('main').inert=true;$('agree').focus({preventScroll:true});
-  $('agree').onclick=()=>{try{localStorage.setItem('agreed',AGREE)}catch{}$('gate').hidden=true;document.querySelector('main').inert=false;if(eng&&watch==null)$('gps').onclick()};
+  $('agree').onclick=()=>{$('gate').hidden=true;document.querySelector('main').inert=false;if(eng&&watch==null)$('gps').onclick()};
 }
 let idx=null,loading=false,retry=0;const got=new Set();
 async function grab(f){
@@ -213,7 +215,7 @@ async function area(la,lo){
 $('gps').onclick=async()=>{
   if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;prev=null;held=0;aat=here=addr=null;$('find').hidden=true;$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);keepOn();return}
   eng.last=-1;eng.sign=0;eng.held=null;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
-  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);area(c.latitude,c.longitude);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);hello(c.latitude,c.longitude);here=[c.latitude,c.longitude];putAddr();address(v)},
+  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);area(c.latitude,c.longitude);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);if(v>5)running();place(c.latitude,c.longitude);hello(c.latitude,c.longitude);here=[c.latitude,c.longitude];putAddr();address(v)},
     e=>{if(e.code!==1){$('note').textContent='Waiting for a GPS signal.';return}
       $('gps').onclick();demo=null;show(null,0);$('pos').textContent='';$('road').textContent='Location is off';$('dir').textContent='Allow it for this site, then tap Use my GPS';$('note').textContent='On iPhone: Settings, Privacy & Security, Location Services, Safari Websites. Then reload this page.'},{enableHighAccuracy:true,maximumAge:0});
   keepOn()

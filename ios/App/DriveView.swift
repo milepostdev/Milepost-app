@@ -1,11 +1,10 @@
 import SwiftUI
 
-/// Change `agreeVersion` when this wording changes, so everyone is asked again.
-private let agreeVersion = "2026-12-26"
+/// Shown each time the app is launched. It does not come back while the app stays open in the background.
 private let disclaimer = "Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk."
 
 struct DriveView: View {
-    @AppStorage("agreed") private var agreed = ""
+    @State private var agreed = false
     let drive: DriveModel
     @Environment(\.scenePhase) private var phase
 
@@ -33,12 +32,12 @@ struct DriveView: View {
                     .padding(16).allowsHitTesting(false)
             }
         }
-        .fullScreenCover(isPresented: Binding(get: { agreed != agreeVersion }, set: { _ in })) {
+        .fullScreenCover(isPresented: Binding(get: { !agreed }, set: { _ in })) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 20) {
                     Text("Before you start").font(.largeTitle.bold())
                     Text(disclaimer).font(.title3)
-                    Button("I understand and agree") { agreed = agreeVersion }
+                    Button("I understand and agree") { agreed = true }
                         .font(.title3.bold()).frame(maxWidth: .infinity, minHeight: 60)
                         .foregroundStyle(.white).background(Color.guide, in: .rect(cornerRadius: 14))
                 }.padding(24)
