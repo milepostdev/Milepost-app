@@ -30,7 +30,9 @@ struct DriveView: View {
                 Text("\(f.county) County").foregroundStyle(.white.opacity(0.8))
             }.font(.title3)
             if let mp = f.milepost {
-                Text("Mile \(String(format: "%.1f", (mp * 10).rounded(.down) / 10))").font(.system(size: 34, weight: .bold)).monospacedDigit().padding(.top, 6)
+                Text("Mile").font(.title3.bold()).padding(.top, 6)
+                Text(String(format: "%.2f", (mp * 100).rounded(.down) / 100)).font(.system(size: 88, weight: .heavy))
+                    .monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
             }
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading)

@@ -109,7 +109,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     }
     private static func rounded(_ f: RoadFix) -> RoadFix {
         var f = f
-        f.milepost = f.milepost.map { ($0 * 10).rounded(.down) / 10 }
+        f.milepost = f.milepost.map { ($0 * 100).rounded(.down) / 100 + 0.0001 }
         f.ahead = f.ahead.prefix(2).map { Crossing(name: $0.name, miles: ($0.miles * 100).rounded() / 100) }
         return f
     }

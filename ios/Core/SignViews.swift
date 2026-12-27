@@ -23,7 +23,7 @@ struct LimitSign: View {
 }
 
 extension RoadFix {
-    var milepostText: String? { milepost.map { String(format: "MM %.1f", ($0 * 10).rounded(.down) / 10) } }
+    var milepostText: String? { milepost.map { String(format: "MM %.2f", ($0 * 100).rounded(.down) / 100) } }
     var shortDirection: String {
         ["Northbound": "NB", "Southbound": "SB", "Eastbound": "EB", "Westbound": "WB"][direction] ?? ""
     }

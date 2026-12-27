@@ -80,7 +80,7 @@ struct DriveCard: View {
         VStack(alignment: .leading, spacing: 2) {
             NextStreet(fix: state.fix, size: 22)
             Spacer(minLength: 0)
-            place.font(.system(size: 13, weight: .bold))
+            place.font(.system(size: 16, weight: .heavy))
             HStack(spacing: 8) {
                 Text("\(state.mph) mph")
                 if let l = state.fix?.limit { Text("Limit \(l)") }
@@ -93,7 +93,7 @@ struct DriveCard: View {
         HStack(alignment: .center) {
             VStack(alignment: .leading, spacing: 4) {
                 NextStreet(fix: state.fix, size: 30)
-                place.font(.headline)
+                place.font(.title3.bold())
             }
             Spacer()
             VStack(spacing: 0) {

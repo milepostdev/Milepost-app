@@ -12,7 +12,9 @@ main{min-height:100%;max-width:1100px;margin:auto;display:grid;gap:18px;align-co
 h1,p,h2{margin:0}
 .sign{background:var(--sign);border-radius:14px;padding:18px 20px 14px;box-shadow:inset 0 0 0 4px var(--sign),inset 0 0 0 6px #fff;display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between;align-items:end}
 .sign h1{font-size:clamp(30px,8vw,48px);line-height:1.05;font-weight:900}
-#mp{font-size:clamp(28px,7vw,44px);font-weight:900;line-height:1.05;font-variant-numeric:tabular-nums}
+#mp{font-size:clamp(68px,22vw,124px);font-weight:900;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+#mp small{display:block;font-size:19px;line-height:1.2;font-weight:700;letter-spacing:0}
+#mp:empty{display:none}
 .mid{display:grid;gap:18px}
 .next p:first-child{color:var(--dim);font-size:19px}
 #street{font-size:clamp(46px,14vw,92px);line-height:1;font-weight:900;overflow-wrap:break-word;min-height:1em}
@@ -51,7 +53,7 @@ let eng,demo,playing=true,watch=null,last=null;
 function show(f,mph){
   $('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
   $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):'Bent, Otero and Crowley only';
-  $('mp').textContent=f?.milepost!=null?'Mile '+(Math.floor(f.milepost*10)/10).toFixed(1):'';
+  $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
   const n=f?.ahead[0];$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
   strip(f);
 }
