@@ -26,7 +26,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSSupportsLiveActivities: true
         NSSupportsLiveActivitiesFrequentUpdates: true
-        NSLocationWhenInUseUsageDescription: Milepost uses your location to show your road, milepost and next cross street. It stays on your phone.
+        NSLocationWhenInUseUsageDescription: Milepost uses your location to show your road, milepost and next cross street. When you stop, it is sent to Apple for the nearest address.
         UIBackgroundModes: [location]
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]

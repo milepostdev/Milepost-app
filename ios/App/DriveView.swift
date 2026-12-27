@@ -3,12 +3,15 @@ import SwiftUI
 struct DriveView: View {
     let drive: DriveModel
     @Environment(\.scenePhase) private var phase
+    @State private var askKey = false
+    @State private var keyText = ""
 
     var body: some View {
         ZStack {
             Color.black.ignoresSafeArea()
-            VStack(alignment: .leading, spacing: 20) {
+            ScrollView { VStack(alignment: .leading, spacing: 20) {
                 if let f = drive.fix { road(f); next(f) } else { empty }
+                place
                 Spacer(minLength: 0)
                 if let m = drive.message { Text(m).font(.callout).foregroundStyle(.yellow) }
                 bottom
@@ -16,9 +19,14 @@ struct DriveView: View {
                     .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 60)
                     .background(drive.running ? Color(white: 0.2) : .guide, in: .rect(cornerRadius: 14))
             }
-            .foregroundStyle(.white).padding(20)
+            .foregroundStyle(.white).padding(20) }
         }
         .preferredColorScheme(.dark)
+        .alert("what3words key", isPresented: $askKey) {
+            TextField("Key", text: $keyText).textInputAutocapitalization(.never).autocorrectionDisabled()
+            Button("Save") { drive.wordsKey = keyText.trimmingCharacters(in: .whitespaces); keyText = "" }
+            Button("Cancel", role: .cancel) { keyText = "" }
+        } message: { Text("Leave it blank to turn what3words off.") }
         .onChange(of: phase) { _, new in if new == .active { drive.refreshActivity() } }
     }
 
@@ -57,22 +65,35 @@ struct DriveView: View {
         }
     }
 
+    @ViewBuilder private var place: some View {
+        if let c = drive.coordinate {
+            VStack(alignment: .leading, spacing: 4) {
+                if let a = drive.address { Text(a); Text("About \(drive.addressFeet) ft away").font(.callout).foregroundStyle(.white.opacity(0.75)) }
+                if let w = drive.words { Text(w).foregroundStyle(Color(red: 1, green: 0.56, blue: 0.53)) }
+                Text(String(format: "%.6f, %.6f", c.latitude, c.longitude)).monospacedDigit()
+            }.font(.title3.bold()).textSelection(.enabled)
+        } else if !drive.running {
+            Button(drive.wordsKey.isEmpty ? "Add what3words" : "Change what3words key") { askKey = true }
+                .font(.title3).frame(minHeight: 44)
+        }
+    }
+
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(drive.running ? "Looking for your road" : "Milepost").font(.system(size: 40, weight: .heavy))
-            Text(drive.running ? "Covers Bent, Otero and Crowley counties."
+            Text(drive.running ? "Covers eight eastern Colorado counties."
                                : "Start the drive before you pull out. It shows on CarPlay by itself.").font(.title3)
         }
     }
 
     private var bottom: some View {
         HStack(alignment: .bottom) {
-            VStack(alignment: .leading, spacing: 0) {
+            LimitSign(limit: drive.fix?.limit, size: 100)
+            Spacer()
+            VStack(alignment: .trailing, spacing: 0) {
                 Text("\(drive.mph)").font(.system(size: 84, weight: .heavy)).monospacedDigit()
                 Text("mph").font(.title3).foregroundStyle(.white.opacity(0.75))
             }
-            Spacer()
-            LimitSign(limit: drive.fix?.limit, size: 100)
         }
     }
 }

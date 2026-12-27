@@ -110,7 +110,7 @@ public final class RoadEngine {
     /// Highways use the signed direction (odd north and south, even east and west). Others use the compass.
     private func direction(_ l: Line, course: Double?) -> String {
         guard sign != 0 else { return "" }
-        if l.highway, let n = Int(l.name.split(separator: " ")[1]), let a = l.pts.first, let b = l.pts.last {
+        if l.highway, let n = Int(l.name.drop { !$0.isNumber }.prefix { $0.isNumber }), let a = l.pts.first, let b = l.pts.last {
             let up = (n % 2 == 1 ? b[1] - a[1] : b[0] - a[0]) * sign > 0
             return n % 2 == 1 ? (up ? "Northbound" : "Southbound") : (up ? "Eastbound" : "Westbound")
         }

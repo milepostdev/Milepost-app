@@ -4,14 +4,24 @@ import Observation
 import UIKit
 
 /// Reads GPS, asks the engine what road this is, and keeps the Live Activity current.
-/// Nothing leaves the phone: no account, no network calls, no location history.
+/// No account and no location history. When stopped, the position goes to Apple for the nearest address,
+/// and to what3words only if a key has been added.
 @MainActor @Observable
 final class DriveModel: NSObject, CLLocationManagerDelegate {
     var fix: RoadFix?
     var mph = 0
     var running = false
+    var coordinate: CLLocationCoordinate2D?
+    var address: String?
+    var addressFeet = 0
+    var words: String?
+    var wordsKey = UserDefaults.standard.string(forKey: "w3w") ?? "" {
+        didSet { UserDefaults.standard.set(wordsKey, forKey: "w3w"); words = nil; lookedUp = nil }
+    }
     var message: String?
 
+    @ObservationIgnored private var lookedUp: CLLocation?
+    @ObservationIgnored private var looking = false
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var engine: RoadEngine?
     @ObservationIgnored private var session: CLBackgroundActivitySession?
@@ -77,7 +87,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         UIApplication.shared.isIdleTimerDisabled = false
         let old = activity; activity = nil; sent = nil
         Task { await old?.end(nil, dismissalPolicy: .immediate) }
-        fix = nil; mph = 0
+        fix = nil; mph = 0; coordinate = nil; address = nil; words = nil; lookedUp = nil
     }
 
     /// Apple ends a Live Activity after eight hours. Call when the app comes to the front.
@@ -96,7 +106,37 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         mph = Int(speed.rounded())
         fix = engine?.locate(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
                              course: loc.course >= 0 ? loc.course : nil, mph: speed)
+        coordinate = loc.coordinate
+        lookUp(loc, mph: speed)
         push()
+    }
+
+    /// Address and what3words change every few feet, so both are only looked up when nearly stopped.
+    private func lookUp(_ loc: CLLocation, mph: Double) {
+        if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { address = nil; words = nil; lookedUp = nil }
+        guard mph < 5, !looking, lookedUp.map({ loc.distance(from: $0) > 15 }) ?? true else { return }
+        looking = true; lookedUp = loc
+        let key = wordsKey
+        Task {
+            if let p = try? await CLGeocoder().reverseGeocodeLocation(loc).first, let n = p.subThoroughfare, let s = p.thoroughfare {
+                address = [n + " " + s, p.locality].compactMap { $0 }.joined(separator: ", ")
+                addressFeet = Int((p.location?.distance(from: loc) ?? 0) * 3.28084)
+            } else { address = nil }
+            words = key.isEmpty ? nil : await Self.words(loc.coordinate, key: key)
+            try? await Task.sleep(for: .seconds(3))
+            looking = false
+        }
+    }
+
+    private static func words(_ c: CLLocationCoordinate2D, key: String) async -> String {
+        struct Reply: Decodable { var words: String? }
+        let at = String(format: "%.6f%%2C%.6f", c.latitude, c.longitude)
+        guard let url = URL(string: "https://api.what3words.com/v3/convert-to-3wa?coordinates=" + at) else { return "" }
+        var r = URLRequest(url: url, timeoutInterval: 10)
+        r.setValue(key, forHTTPHeaderField: "X-Api-Key")
+        guard let (data, _) = try? await URLSession.shared.data(for: r) else { return "what3words needs a signal" }
+        if let w = (try? JSONDecoder().decode(Reply.self, from: data))?.words { return "///" + w }
+        return "what3words did not accept that key or plan"
     }
 
     /// Sends when what is on screen would change, at most once a second.

@@ -19,7 +19,9 @@ h1,p,h2{margin:0}
 #street{font-size:clamp(46px,14vw,92px);line-height:1;font-weight:900;overflow-wrap:break-word;min-height:1em}
 #words,#pos{font-size:clamp(20px,5.6vw,28px);font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #words{color:#ff8f86}
-#words:empty{display:none}
+#words:empty,#addr:empty{display:none}
+#addr{font-size:clamp(20px,5.6vw,28px);font-weight:700;overflow-wrap:anywhere}
+#addr small{display:block;color:var(--dim);font-size:15px;font-weight:500}
 #key{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 #key label{flex:1 1 220px}
 #key input{display:block;width:100%;min-height:48px;font:500 16px Overpass,Arial,sans-serif;padding:6px 12px;border-radius:10px;border:2px solid #5a6a65;background:#17201d;color:#fff}
@@ -40,12 +42,12 @@ button.main{background:var(--sign);border-color:#fff}
 <main>
 <section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir">&nbsp;</p></div><p id="mp"></p></section>
 <section class="mid">
-<div class="next"><p>Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="words"></p><p id="pos">&nbsp;</p></div>
+<div class="next"><p>Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="addr"></p><p id="words"></p><p id="pos">&nbsp;</p></div>
 <div class="low"><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><div class="spd"><p id="mph">0</p><p>mph</p></div></div>
 </section>
 <svg id="strip" role="img" aria-label="Cross streets ahead"></svg>
-<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="w3w" hidden>Add what3words</button></div>
-<form id="key" hidden><label for="kin">what3words key<input id="kin" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save key</button><button type="button" id="kdel">Remove</button></form>
+<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="find" hidden>Nearest address</button><button id="w3w" hidden>Keys</button></div>
+<form id="key" hidden><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><label for="kin">what3words key<input id="kin" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove both</button></form>
 <p id="note"></p>
 </main>
 <script src="engine.js"></script>
@@ -55,7 +57,7 @@ const $=id=>document.getElementById(id),E=RoadEngine,hosted=/claude/.test(locati
 const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1],['US 287 north into Lamar','US 287',60,77.5,1],['I-70 east, Burlington','I-70',430,445,1]];
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
 $('gps').hidden=$('w3w').hidden=hosted;
-$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you add what3words. Keep this screen open while driving.';
+const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you tap Nearest address or add a key. Addresses without a key come from OpenStreetMap contributors and can be estimates. Keep this screen open while driving.';
 let eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   $('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
@@ -88,10 +90,30 @@ async function words(la,lo,mph){
   }catch{$('words').textContent='what3words needs a signal'}finally{setTimeout(()=>wbusy=false,1500)}
 }
 try{wkey=localStorage.getItem('w3w')||''}catch{}
-const klabel=()=>{$('w3w').textContent=wkey?'what3words key':'Add what3words';$('kdel').hidden=!wkey};klabel();
-$('w3w').onclick=()=>{$('key').hidden=!$('key').hidden;if(!$('key').hidden)$('kin').focus()};
-const setKey=k=>{wkey=k;wat=null;try{k?localStorage.setItem('w3w',k):localStorage.removeItem('w3w')}catch{}$('kin').value='';$('key').hidden=true;$('words').textContent='';klabel()};
-$('key').onsubmit=e=>{e.preventDefault();const k=$('kin').value.trim();if(k)setKey(k)};$('kdel').onclick=()=>setKey('');
+// Nearest address: with an ArcGIS key it looks up once each time you stop. Without one, only when tapped.
+let akey='',aat=null,abusy=false;try{akey=localStorage.getItem('arc')||''}catch{}
+const feet=(a,b)=>Math.hypot((a[0]-b[0])*E.ky,(a[1]-b[1])*E.kx)*5280;
+function putAddr(t,d,est,by){const n=document.createElement('small');$('addr').textContent=t;n.textContent=`${E.distance(d/5280)} away${est?', estimated number':''}. ${by}`;$('addr').append(n)}
+async function address(tap){
+  if(!here||abusy||(!tap&&(!akey||(aat&&feet(aat,here)<60))))return;
+  abusy=true;const at=aat=[...here];if(tap)$('addr').textContent='Looking up address';
+  try{
+    if(akey){
+      const j=await(await fetch('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/reverseGeocode?f=json&featureTypes=PointAddress,StreetAddress&location='+at[1].toFixed(6)+','+at[0].toFixed(6),{headers:{'X-Esri-Authorization':'Bearer '+akey}})).json();
+      if(j.address)putAddr(j.address.Address+(j.address.City?', '+j.address.City:''),feet([j.location.y,j.location.x],here),j.address.Addr_type!=='PointAddress','Powered by Esri');
+      else $('addr').textContent=[498,499,401,403].includes(j.error?.code)?'The address key was not accepted':'No address close by';
+    }else{
+      const j=await(await fetch('https://nominatim.openstreetmap.org/reverse?format=jsonv2&layer=address&zoom=18&lat='+at[0].toFixed(6)+'&lon='+at[1].toFixed(6))).json(),a=j.address;
+      if(a?.house_number)putAddr(a.house_number+' '+(a.road||'')+(a.town||a.city||a.village?', '+(a.town||a.city||a.village):''),feet([+j.lat,+j.lon],here),true,'\u00a9 OpenStreetMap');
+      else $('addr').textContent='No address close by';
+    }
+  }catch{$('addr').textContent='Address needs a signal';aat=null}finally{setTimeout(()=>abusy=false,3000)}
+}
+$('find').onclick=()=>address(true);
+const klabel=()=>{$('kdel').hidden=!wkey&&!akey};klabel();
+$('w3w').onclick=()=>{$('key').hidden=!$('key').hidden;if(!$('key').hidden)$('ain').focus()};
+const setKey=(w,a)=>{wkey=w;akey=a;wat=aat=null;try{for(const [n,k] of [['w3w',w],['arc',a]])k?localStorage.setItem(n,k):localStorage.removeItem(n)}catch{}$('kin').value=$('ain').value='';$('key').hidden=true;$('words').textContent=$('addr').textContent='';klabel()};
+$('key').onsubmit=e=>{e.preventDefault();setKey($('kin').value.trim()||wkey,$('ain').value.trim()||akey)};$('kdel').onclick=()=>setKey('','');
 function strip(f){
   const s=$('strip'),w=s.clientWidth||360,a=f?.ahead||[],span=Math.max(.4,(a.at(-1)?.miles||1)*1.15),X=m=>30+m/span*(w-60);
   let h=`<rect x="0" y="42" width="${w}" height="26" fill="var(--road)"/><path d="M0 55H${w}" stroke="var(--go)" stroke-width="2" stroke-dasharray="14 10"/>`,prev=-999;
@@ -113,9 +135,9 @@ function tick(t){
 $('play').onclick=()=>{playing=!playing;last=null;$('play').textContent=playing?'Pause':'Play'};
 $('route').onchange=e=>{pick(+e.target.value);playing=true;$('play').textContent='Pause'};
 $('gps').onclick=async()=>{
-  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;$('words').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
-  eng.last=-1;eng.sign=0;show(null,0);$('pos').textContent='';$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
-  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;const v=speedOf(p);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);words(c.latitude,c.longitude,v)},
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;aat=here=null;$('find').hidden=true;$('words').textContent=$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
+  eng.last=-1;eng.sign=0;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
+  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);words(c.latitude,c.longitude,v);if(v<5)address(false);else if(aat&&feet(aat,here)>300){aat=null;$('addr').textContent=''}},
     e=>{$('note').textContent=e.code===1?'Location is blocked. Allow it for this site in your phone settings, then reload.':'Waiting for a GPS signal.'},{enableHighAccuracy:true,maximumAge:0});
   const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&watch!=null)wake()});
 };
