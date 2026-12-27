@@ -4,7 +4,7 @@ for f in try FileManager.default.contentsOfDirectory(atPath: "data/t").sorted() 
 var out: [String] = []; var n = 0, ok = 0
 let t = Date()
 for r in try String(contentsOfFile: "drives.txt", encoding: .utf8).split(separator: "\n") {
-    if r == "RESET" { _ = e.locate(lat: 0, lon: 0, course: 0, mph: 50); continue }
+    if r == "RESET" { _ = e.locate(lat: 0, lon: 0, course: 0, mph: 50); e.forget(); continue }
     let p = r.split(separator: "|").map(String.init)
     let f = e.locate(lat: Double(p[2])!, lon: Double(p[3])!, course: Double(p[4])!, mph: Double(p[5])!)
     n += 1; if f?.road == p[0] { ok += 1 }

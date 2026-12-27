@@ -75,20 +75,24 @@ $('gps').hidden=$('keys').hidden=hosted;
 const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
-  const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
+  const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??(here?eng.kept(here[0],here[1],mph):null)??'--';
   $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):idx?'Covers roads in Colorado':'Loading';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
   const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
   strip(f);
 }
-// Phones sometimes leave speed out of a reading, so work it out from the distance since the last one.
+// Phones leave speed out of a reading when parked, and now and then while driving. Work it out from distance covered,
+// but only count a move bigger than GPS drift. Drift around a parked car reads as zero.
 let prev=null,held=0;
 function speedOf(p){
-  const c=p.coords,t=p.timestamp,q=prev;prev={la:c.latitude,lo:c.longitude,t};
-  if(Number.isFinite(c.speed)&&c.speed>=0)return held=c.speed*2.23694;
-  const h=q?(t-q.t)/3.6e6:0;if(h<=0)return held;if(h>10/3600)return held=0;
-  const mi=Math.hypot((c.latitude-q.la)*E.ky,(c.longitude-q.lo)*E.kx(c.latitude)),v=mi/h;
-  return held=c.accuracy<25&&v<150?held*.4+(v<2?0:v)*.6:held;
+  const c=p.coords,t=p.timestamp,q=prev,mark=()=>{prev={la:c.latitude,lo:c.longitude,t}};
+  if(Number.isFinite(c.speed)&&c.speed>=0){mark();return held=c.speed*2.23694}
+  if(!q){mark();return held}
+  const s=(t-q.t)/1000;if(s<=0)return held;
+  const mi=Math.hypot((c.latitude-q.la)*E.ky,(c.longitude-q.lo)*E.kx(c.latitude)),v=mi/s*3600,far=mi*1609>Math.max(held>15?12:30,c.accuracy*(held>15?1:3));
+  if(far){mark();return held=v<150?(held>15?held*.4+v*.6:v):held}
+  if(s>3)held=0;if(s>20)mark();
+  return held;
 }
 // Messages that show for a few seconds when someone drives past a spot. Once per pass, no tapping needed.
 const SPOTS=[{la:38.40195,lo:-104.61665,mi:.35,say:'I love you, Brent'}];      // I-25 and Purcell Blvd, mile 108
@@ -159,7 +163,7 @@ function strip(f){
     if(room){const t=document.createElement('i');t.textContent=name;used[row].push([L,L+W]);h+=`<text x="${end?x+5:x-5}" y="${row?104:18}" text-anchor="${end?'end':'start'}" fill="var(${i?'--dim':'--ink'})" font-size="15" font-weight="700">${t.innerHTML}</text>`;}});
   s.innerHTML=h+`<path d="M12 46l22 9-22 9 5-9z" fill="var(--ink)"/>`;
 }
-function pick(i){const [,n,a,b,g]=DEMOS[i],l=eng.lines.find(l=>l.n===n&&l.p[0][2]<=Math.min(a,b)&&l.p.at(-1)[2]>=Math.max(a,b));demo={l,m:a,a,b,g,v:0};eng.last=-1;eng.sign=0;eng.held=null;last=null}
+function pick(i){const [,n,a,b,g]=DEMOS[i],l=eng.lines.find(l=>l.n===n&&l.p[0][2]<=Math.min(a,b)&&l.p.at(-1)[2]>=Math.max(a,b));demo={l,m:a,a,b,g,v:0};eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;last=null}
 function tick(t){
   requestAnimationFrame(tick);if(watch!=null||!playing||!demo)return;
   const dt=last?Math.min(.2,(t-last)/1000):0;last=t;const {l,g}=demo;
@@ -213,8 +217,8 @@ async function area(la,lo){
 }
 $('gps').onclick=async()=>{
   if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;prev=null;held=0;aat=here=addr=null;$('find').hidden=true;$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);keepOn();return}
-  eng.last=-1;eng.sign=0;eng.held=null;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
-  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);area(c.latitude,c.longitude);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);if(v>5)running();place(c.latitude,c.longitude);hello(c.latitude,c.longitude);here=[c.latitude,c.longitude];putAddr();address(v)},
+  eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
+  watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);area(c.latitude,c.longitude);here=[c.latitude,c.longitude];show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);if(v>5)running();place(c.latitude,c.longitude);hello(c.latitude,c.longitude);putAddr();address(v)},
     e=>{if(e.code!==1){$('note').textContent='Waiting for a GPS signal.';return}
       $('gps').onclick();demo=null;show(null,0);$('pos').textContent='';$('road').textContent='Location is off';$('dir').textContent='Allow it for this site, then tap Use my GPS';$('note').textContent='On iPhone: Settings, Privacy & Security, Location Services, Safari Websites. Then reload this page.'},{enableHighAccuracy:true,maximumAge:0});
   keepOn()

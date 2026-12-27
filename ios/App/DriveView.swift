@@ -101,14 +101,14 @@ struct DriveView: View {
 
     private var bottom: some View {
         HStack(alignment: .bottom) {
-            LimitSign(limit: drive.fix?.limit, size: 100)
+            LimitSign(limit: drive.limit, size: 100)
             Spacer()
-            let over = overColor(drive.mph, limit: drive.fix?.limit)
+            let over = overColor(drive.mph, limit: drive.limit)
             VStack(alignment: .trailing, spacing: 0) {
                 Text("\(drive.mph)").font(.system(size: 84, weight: .heavy)).monospacedDigit()
                 Text("mph").font(.title3)
             }
-            .foregroundStyle(over == nil ? Color.primary : drive.mph - (drive.fix?.limit ?? 0) >= 10 ? .white : .black)
+            .foregroundStyle(over == nil ? Color.primary : drive.mph - (drive.limit ?? 0) >= 10 ? .white : .black)
             .padding(.horizontal, 14).padding(.vertical, 4)
             .background(over ?? .clear, in: .rect(cornerRadius: 14))
         }

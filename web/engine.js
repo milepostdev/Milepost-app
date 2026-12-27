@@ -3,7 +3,7 @@ class RoadEngine{
   static ky=68.99;static cell=.25;static kc=53.76;                // kc only sorts roads into search cells
   static kx(lat){return Math.cos(lat*Math.PI/180)*69.172}
   constructor(data){
-    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;
+    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;
     for(const l of data.lines)this.add(l);
   }
   add(l){
@@ -52,9 +52,15 @@ class RoadEngine{
     // No direction yet: name the closest cross street either way.
     else{let n=null;for(const x of l.x)if(!n||Math.abs(x[0]-m)<Math.abs(n[0]-m))n=x;if(n)ahead.push({name:n[1],miles:Math.abs(n[0]-m)})}
     const at=q=>(q||[]).find(z=>m>=z[0]&&m<=z[1]);
-    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:at(l.s)?.[2]??null,county:at(l.cr)?.[2]??l.c,ahead};
+    const own=at(l.s)?.[2]??null;if(own!=null)this.limit={v:own,lat,lon};
+    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:own??this.kept(lat,lon,mph),county:at(l.cr)?.[2]??l.c,ahead};
     if(moving){this.held=f;this.at=[lon,lat]}
     return f;
+  }
+  // The last posted limit stays up at 10 mph or less within a quarter mile, such as after pulling off the highway to stop.
+  kept(lat,lon,mph){
+    const k=this.limit;
+    return k&&mph<=10&&Math.hypot((lon-k.lon)*RoadEngine.kx(lat),(lat-k.lat)*RoadEngine.ky)<.25?k.v:null;
   }
   dir(l,c){
     if(!this.sign)return'';

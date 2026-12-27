@@ -9,6 +9,7 @@ import UIKit
 final class DriveModel: NSObject, CLLocationManagerDelegate {
     var fix: RoadFix?
     var mph = 0
+    var limit: Int?
     var running = false
     var coordinate: CLLocationCoordinate2D?
     var address: String?
@@ -82,12 +83,13 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
 
     func stop() {
         running = false
+        engine?.forget()
         manager.stopUpdatingLocation()
         session?.invalidate(); session = nil
         UIApplication.shared.isIdleTimerDisabled = false
         let old = activity; activity = nil; sent = nil
         Task { await old?.end(nil, dismissalPolicy: .immediate) }
-        fix = nil; mph = 0; coordinate = nil; address = nil; addressAt = nil; lookedUp = nil
+        fix = nil; mph = 0; limit = nil; coordinate = nil; address = nil; addressAt = nil; lookedUp = nil
     }
 
     /// Apple ends a Live Activity after eight hours. Call when the app comes to the front.
@@ -107,6 +109,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         loadAreas(loc.coordinate)
         fix = engine?.locate(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
                              course: loc.course >= 0 ? loc.course : nil, mph: speed)
+        limit = fix?.limit ?? engine?.keptLimit(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude, mph: speed)
         coordinate = loc.coordinate
         for (i, s) in spots.enumerated() {
             let d = s.at.distance(from: loc) / 1609.344

@@ -40,6 +40,7 @@ public final class RoadEngine {
     private var ids = Set<Int>()
     var grid: [Int: [Seg]] = [:]
     private var lastLine = -1, sign = 0.0, held: RoadFix?, heldAt = (0.0, 0.0)
+    private var lastLimit: (mph: Int, lat: Double, lon: Double)?
 
     public init(json: Data) throws {
         guard let root = try JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -149,12 +150,23 @@ public final class RoadEngine {
         } else if let n = l.cross.min(by: { abs($0.m - m) < abs($1.m - m) }) {
             ahead.append(Crossing(name: n.name, miles: abs(n.m - m)))      // no direction yet: closest either way
         }
-        let limit = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
+        let own = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
+        if let own { lastLimit = (own, lat, lon) }
+        let limit = own ?? keptLimit(lat: lat, lon: lon, mph: mph)
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
         let fix = RoadFix(road: l.name, aka: l.aka.first { m >= $0.0 && m <= $0.1 }?.2 ?? "", isHighway: l.highway, direction: direction(l, course: course),
                        milepost: l.highway ? m : nil, limit: limit, county: county, ahead: ahead)
         if moving { held = fix; heldAt = (lon, lat) }
         return fix
+    }
+
+    /// Clears what is remembered from the last drive.
+    public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil }
+
+    /// The last posted limit stays up at 10 mph or less within a quarter mile, such as after pulling off the highway to stop.
+    public func keptLimit(lat: Double, lon: Double, mph: Double) -> Int? {
+        guard let k = lastLimit, mph <= 10, hypot((lon - k.lon) * Self.kx(lat), (lat - k.lat) * Self.ky) < 0.25 else { return nil }
+        return k.mph
     }
 
     /// Highways use the route's signed direction. Others use the compass.
