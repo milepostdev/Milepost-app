@@ -26,6 +26,7 @@ h1,p,h2{margin:0}
 #key{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 #key label{flex:1 1 220px}
 #key input{display:block;width:100%;min-height:48px;font:500 16px Overpass,Arial,sans-serif;padding:6px 12px;border-radius:10px;border:2px solid var(--line);background:var(--btn);color:var(--ink)}
+.sign h1.long{font-size:clamp(26px,7vw,40px)}#street.long{font-size:clamp(34px,10vw,64px)}
 #dist{font-size:clamp(34px,9vw,56px);font-weight:700;font-variant-numeric:tabular-nums}
 svg{display:block;width:100%;height:112px}
 .low{display:flex;justify-content:space-between;align-items:center;gap:20px}
@@ -69,9 +70,9 @@ const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
-  $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):idx?'Covers roads in Colorado':'Loading';
+  $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):idx?'Covers roads in Colorado':'Loading';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
-  const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
+  const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
   strip(f);
 }
 // Phones sometimes leave speed out of a reading, so work it out from the distance since the last one.

@@ -38,11 +38,12 @@ def hname(r,fs):
     n=int(r[:3]);L=r[3];sg=C.Counter(f['a']['ROUTESIGN'] for f in fs).most_common(1)[0][0]
     al=' '.join(str(f['a']['ALIAS']) for f in fs);start=min(f['a']['REFPT'] for f in fs);ln=sum(f['a']['ENDREFPT']-f['a']['REFPT'] for f in fs)
     if n==470: return 'Northwest Pkwy' if 'NORTHWEST PKY' in al else 'E-470' if 'E-470' in al or 'E 470' in al else 'C-470'
-    if n in(70,25) and sg!='I': return f'I-{n} Business' if 'BL' in al or 'BUS' in al or L=='Z' else f'I-{n} Spur'
+    if n in(70,25) and sg!='I': return f'I-{n} Business' if 'BL' in al or 'BUS' in al else f'I-{n} Spur'
+    if any(k[:3]==r[:3] and k[3]=='A' and v[0]['a']['ROUTESIGN']=='U.S.' for k,v in hw.items()): sg='U.S.'
     b={'I':'I-','U.S.':'US '}.get(sg,'CO ')+str(n)
     if r=='024D': return 'Old US 24'
     if L!='A' and ln<3 and 'SPUR' in al or r=='109B': return b+' Spur'
-    if L=='Z' or L!='A' and ln<20 and (re.search(r'-BR\b|BUS',al) or start<.01): return b+' Business'
+    if L!='A' and ln<20 and re.search(rf'\b{n}-BR\b|\b{n} BUS\b|\bBUS(INESS)? (RT|ROUTE)?\.? ?{n}\b|\b{n}B\b',al): return b+' Business'
     return b
 def thin(p):      # drop points that move neither the line (10 ft) nor the mileposts (0.003 mi)
     keep={0,len(p)-1};st=[(0,len(p)-1)]
@@ -75,8 +76,25 @@ for r,fs in sorted(hw.items()):
     if abs(dy if ns else dx)<.35*abs(dx if ns else dy): ns=not ns
     for l in mine:
         l['d']=(['Northbound','Southbound'] if ns else ['Eastbound','Westbound'])[::1 if (dy if ns else dx)>=0 else -1];l['p']=thin(l['p'])
+    for l in mine: l['r']=r
     lines+=mine
     if ' ' in nm[3:]: print('  ',r,nm,round(sum(f['a']['ENDREFPT']-f['a']['REFPT'] for f in fs),1),'mi')
+# Routes ending in Z are the other half of a one-way pair through a town. The state counts their miles from zero,
+# so give them the name and mileposts of the road they pair with.
+for l in lines:
+    if l['r'][3]!='Z': continue
+    e=[l['p'][0],l['p'][-1]];top=None
+    for m in lines:
+        if m['r'][:3]!=l['r'][:3] or m['r'][3]=='Z': continue
+        g=LineString([(v[0]*K39,v[1]*KY) for v in m['p']]);w=sum(g.distance(shapely.Point(v[0]*K39,v[1]*KY)) for v in e)
+        if top is None or w<top[0]: top=(w,m,g)
+    w,m,g=top;q=shapely.get_coordinates(g);cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))])
+    a,b=(float(np.interp(g.project(shapely.Point(v[0]*K39,v[1]*KY)),cu,[z[2] for z in m['p']])) for v in e)
+    A,B=e[0][2],e[1][2];f=lambda x:a+(b-a)*(x-A)/(B-A)
+    print('  one-way pair',l['r'],'with',m['r'],m['n'],f'gap {w:.3f} mi, {A:.2f}-{B:.2f} becomes {a:.2f}-{b:.2f}');assert w<.12 and .6<abs(b-a)/(B-A)<1.5
+    l['p']=[[v[0],v[1],f(v[2])] for v in l['p']];l['n'],l['d']=m['n'],m['d']
+    for k in('s','cr'): l[k]=[[*sorted((round(f(x),3),round(f(y),3))),v] for x,y,v in l[k]]
+    if b<a: l['p'].reverse();l['s'].reverse();l['cr'].reverse()
 H=len(lines);print('highway lines',H,'points',sum(len(l['p']) for l in lines))
 # ---- local roads, joined end to end where name and jurisdiction match
 g=C.defaultdict(list)
@@ -134,6 +152,94 @@ for i,x in best.items():
     l=lines[i]
     if l['c'] in swap: l['o']=l['n'];l['n']=('CL ' if re.match(r'(Co |County )?Ln ',x) else 'CR ')+re.sub(r'^(Co Rd|Co Ln|Co Road|County Road|County Rd|County Ln|Rd|Ln|CR) ','',x);fixed[l['c']]+=1
 for c,r in sorted(rate.items(),key=lambda z:z[1]['same']/(z[1]['same']+z[1]['diff']+.01)): print(f"  {c}: {r['same']/(r['same']+r['diff']+1e-9):.0%} match, {r['same']+r['diff']:.0f} mi checked{', renamed '+str(fixed[c]) if c in swap else ''}")
+# ---- what else a highway is called: routes that share it, and its street name in town
+sn=[];sg=[]
+for c,n,p in R('census'):
+    if len(p)>1: sn.append(n);sg.append(LineString([(a*K39,b*KY) for a,b in p]))
+st=STRtree(sg);known={l['n'] for l in lines[:H]};KIND={'US Hwy':'US ','State Hwy':'CO ','I-':'I-'}
+STREET=re.compile(r'(St|Ave|Blvd|Dr|Rd|Way|Pkwy|Ln|Pl|Ct|Cir|Broadway|Expy|Fwy)( [NSEW]{1,2})?$')
+NOT=re.compile(r'Hwy|Hwy|Frontage|Svc|Ramp|^(Co|Old|Rd|Ln|Cr|CR|County|Forest|Fs|Fsr|State|BLM|Private|Pvt) |Service|Access|Alley|^\d+(\.\d+)? Rd$|^Rd ')
+def label(n):
+    m=re.match(r'(?:[NSEW] )?(US Hwy|State Hwy|I-) ?(\d+)( Bus(?:iness)?.*)?$',n)
+    if m: t=KIND[m[1]]+m[2]+(' Business' if m[3] else '');return('r',t) if t in known else None
+    return('s',n) if STREET.search(n) and not NOT.search(n) else None
+def cdot(al):
+    for t in re.split(r' AND |/',str(al or '')):
+        t=t.strip()
+        if re.fullmatch(r"[A-Z0-9 .'-]+ (ST|AVE|BLVD|DR|RD|WAY|PKWY|PKY|STREET|AVENUE)",t) and not re.search(r'HWY|HIGHWAY|FRONT|US-|CO-|I-|CR-|COUNTY|ROAD \d|SPUR|COROUTE',t):
+            return pretty(t.replace('STREET','ST').replace('AVENUE','AVE')).replace(' Pky',' Pkwy')
+own=lambda n:re.sub(r'\D','',n)
+al=C.defaultdict(list)
+for r_,fs in hw.items():
+    for f in fs:
+        t=cdot(f['a']['ALIAS'])
+        if t: al[r_].append((f['a']['REFPT'],f['a']['ENDREFPT'],t))
+core=lambda n:re.sub(r'^[NSEW] | (St|Ave|Blvd|Dr|Rd|Way|Pkwy|Ln|Pl|Ct|Cir)( [NSEW]{1,2})?$','',n)
+STEP=.04;tot=C.Counter()
+for i in range(H):
+    l=lines[i];g=LineString([(v[0]*K39,v[1]*KY) for v in l['p']]);q=shapely.get_coordinates(g);cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))]);k=max(3,int(g.length/STEP));mm=[v[2] for v in l['p']]
+    t=(np.arange(k)+.5)*g.length/k;P=shapely.line_interpolate_point(g,t);P2=shapely.line_interpolate_point(g,np.minimum(g.length,t+.02));P1=shapely.line_interpolate_point(g,np.maximum(0,t-.02))
+    M=np.interp(t,cu,mm);seen=C.defaultdict(set)
+    a,b=st.query(P,predicate='dwithin',distance=.02)
+    # where both sources agree on the name but not on street or avenue, the state's version wins
+    mine={core(t):t for _,_,t in al[l['r'][:3]+'B'] + al[l['r']]};fix={}
+    for n in {sn[j] for j in b}:
+        c=core(n)
+        if c in mine and re.sub(r'^[NSEW] ','',n)!=re.sub(r'^[NSEW] ','',mine[c]): fix[n]=mine[c]
+    for x,j in zip(a,b):
+        L=label(sn[j])
+        if L and L[0]=='s': L=('s',fix.get(L[1],L[1]))
+        if not L or L[1]==l['n'] or L[0]=='r' and own(L[1])==own(l['n']) and 'Business' not in l['n']+L[1]: continue
+        if L[0]=='s' and l['n'].startswith('I-') and ' ' not in l['n']: continue
+        c=sg[j];u=c.project(P[x]);v=c.interpolate(min(c.length,u+.02));w=c.interpolate(max(0,u-.02));D=(P2[x].x-P1[x].x,P2[x].y-P1[x].y);E=(v.x-w.x,v.y-w.y);den=math.hypot(*D)*math.hypot(*E)
+        if den and abs(D[0]*E[0]+D[1]*E[1])/den>.93: seen[L].add(int(x))
+    for x0,x1,n in (al[l['r']] if l['r'][3]!='Z' else []):
+        for x in np.nonzero((M>=x0)&(M<=x1))[0]: seen[('c',n)].add(int(x))
+    lab=[[[],None] for _ in range(k)];gap=int(.2/STEP)
+    runs=[]
+    for L,xs in seen.items():
+        xs=sorted(xs);a=b=xs[0]
+        for x in xs[1:]+[10**9]:
+            if x-b<=gap: b=x;continue
+            if (b-a+1)*STEP>=(.3 if L[0]=='r' else .1): runs.append((L[0],b-a,L[1],a,b))
+            a=b=x
+    for K,n,name,a,b in sorted(runs,key=lambda z:(z[0]!='r',z[0]=='c',-z[1])):     # routes, then Census streets, then the state's
+        for x in range(a,b+1):
+            if K=='r':
+                if name not in lab[x][0] and len(lab[x][0])<2: lab[x][0].append(name)
+            elif lab[x][1] is None: lab[x][1]=name
+    o=[];e=g.length/k/2
+    for x in range(k):
+        T=' / '.join(sorted(lab[x][0],key=lambda n:(n[0]!='I',n[0]!='U','Bus' in n,int(own(n))))+([lab[x][1]] if lab[x][1] else []))
+        m0,m1=float(np.interp(t[x]-e,cu,mm)),float(np.interp(t[x]+e,cu,mm))
+        if o and o[-1][2]==T: o[-1][1]=round(m1,3)
+        else: o.append([round(m0,3),round(m1,3),T])
+        if T: tot['shared' if lab[x][0] else 'street']+=STEP
+    l['a']=[z for z in o if z[2]]
+# both halves of a one-way pair carry the same routes
+R_=lambda t:[x for x in t.split(' / ') if re.match(r'(US |CO |I-)\d',x)]
+for l in lines[:H]:
+    if l['r'][3]!='Z': continue
+    lo,hi=sorted((l['p'][0][2],l['p'][-1][2]));m=next(m for m in lines[:H] if m['n']==l['n'] and m is not l and m['p'][0][2]<=lo+.1 and m['p'][-1][2]>=hi-.1)
+    for me,other in((l,json.loads(json.dumps(m['a']))),(m,json.loads(json.dumps(l['a'])))):
+        for a,b,t in other:
+            for x in R_(t):
+                a2,b2=max(a,lo),min(b,hi)
+                if b2-a2<.1 or any(x in R_(z[2]) for z in me['a'] if z[0]<b2 and z[1]>a2): continue
+                cuts=sorted({a2,b2,*[v for z in me['a'] for v in z[:2]]});new=[]
+                for c,e in zip(cuts,cuts[1:]):
+                    base=next((z[2] for z in me['a'] if z[0]<=c and z[1]>=e),'');T=(x+(' / '+base if base else '')) if a2<=c and e<=b2 else base
+                    if not T: continue
+                    if new and new[-1][2]==T and new[-1][1]==c: new[-1][1]=e
+                    else: new.append([c,e,T])
+                me['a']=new
+for l in lines[:H]: l['a']=[[round(a,3)+0,round(b,3)+0,t] for a,b,t in l['a'] if b-a>.05]
+print('miles with another route',round(tot['shared']),'miles with only a street name',round(tot['street']))
+def street(j,m):
+    for a,b,t in lines[j]['a']:
+        if a-.02<=m<=b+.02:
+            z=t.split(' / ')[-1]
+            if not re.match(r'(US |CO |I-)\d',z): return z
 # ---- crossings
 TOL=.02;tr=STRtree(geo);A,B=tr.query(geo,predicate='dwithin',distance=TOL)
 names=np.array([l['n'] for l in lines]);ok=(A!=B)&(names[A]!=names[B]);A,B=A[ok],B[ok];print('pairs',len(A))
@@ -152,20 +258,23 @@ def tom(i,t):
         q=shapely.get_coordinates(geo[i]);c=cum[i]=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(q,axis=0).T))])
     return float(np.interp(t,c,[v[2] for v in lines[i]['p']]))
 XX=C.defaultdict(list)
-for a,b,t in zip(A[ab],B[ab],tl): XX[a].append((tom(a,t),b))
+tb=shapely.line_locate_point(geo[B[ab]],pt)
+for a,b,t,u in zip(A[ab],B[ab],tl,tb): XX[a].append((tom(a,t),b,u))
 for i,l in enumerate(lines):
     o=[]
-    for m,j in sorted(XX.get(i,[]),key=lambda z:(z[0],lines[z[1]]['n'])):
+    for m,j,u in sorted(XX.get(i,[]),key=lambda z:(z[0],lines[z[1]]['n'])):
         n,k=lines[j]['n'],lines[j]['k']
         if re.search(r'Turn Around|^Wye$|Alley|(In|Out)bound|\bAccess$|\bAly$|^(Unnamed|Unknown|No Name)\b|Ramp',n): continue
         if any(n in z[1] and m-z[0]<.04 for z in o[-4:]): continue
+        if i<H and k=='l' and (z:=street(i,m)) and core(z)==core(n): continue      # the highway's own street name
         if o and m-o[-1][0]<.02: o[-1][1][n]=k
         else: o.append([m,{n:k}])
-    l['x']=[[round(m,3),' / '.join(sorted(z,key=lambda n:(z[n]!='h','Business' in n or 'Spur' in n,n))[:2])] for m,z in o]
+        if k=='h' and 's' not in o[-1][1].values() and (z:=street(j,tom(j,u))) and z!=l['n'] and z not in o[-1][1] and not(i<H and (y:=street(i,m)) and core(y)==core(z)): o[-1][1].setdefault(z,'s')
+    l['x']=[[round(m,3),' / '.join(sorted(z,key=lambda n:('hsl'.index(z[n]),'Business' in n or 'Spur' in n,n))[:3 if sum(v=='h' for v in z.values())>1 and 's' in z.values() else 2])] for m,z in o]
 # ---- write
 shutil.rmtree(out,ignore_errors=True);os.makedirs(out+'/t')
 J=lambda o,f:open(f'{out}/{f}','w').write(json.dumps(o,separators=(',',':'),ensure_ascii=False))
-J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],x=l['x']) for l in lines[:H]]),'highways.json')
+J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],a=l['a'],x=l['x']) for l in lines[:H]]),'highways.json')
 T=C.defaultdict(list)
 for i in range(H,len(lines)):
     s=set()

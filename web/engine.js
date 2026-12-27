@@ -52,7 +52,7 @@ class RoadEngine{
     // No direction yet: name the closest cross street either way.
     else{let n=null;for(const x of l.x)if(!n||Math.abs(x[0]-m)<Math.abs(n[0]-m))n=x;if(n)ahead.push({name:n[1],miles:Math.abs(n[0]-m)})}
     const at=q=>(q||[]).find(z=>m>=z[0]&&m<=z[1]);
-    const f={road:l.n,isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:at(l.s)?.[2]??null,county:at(l.cr)?.[2]??l.c,ahead};
+    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:at(l.s)?.[2]??null,county:at(l.cr)?.[2]??l.c,ahead};
     if(moving){this.held=f;this.at=[lon,lat]}
     return f;
   }

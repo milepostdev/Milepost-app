@@ -11,7 +11,7 @@ final class RoadEngineTests: XCTestCase {
         let course = atan2((b[0] - a[0]) * RoadEngine.kx(a[1]), (b[1] - a[1]) * RoadEngine.ky) * 180 / .pi
         let f = try XCTUnwrap(e.locate(lat: b[1], lon: b[0], course: course, mph: 60))
         XCTAssertEqual(f.road, "US 50"); XCTAssertEqual(f.direction, "Eastbound")
-        XCTAssertEqual(f.county, "Otero"); XCTAssertNotNil(f.limit); XCTAssertFalse(f.ahead.isEmpty)
+        XCTAssertEqual(f.county, "Otero"); XCTAssertEqual(f.aka, ""); XCTAssertNotNil(f.limit); XCTAssertFalse(f.ahead.isEmpty)
     }
 
     func testLocalRoadsLoad() throws {

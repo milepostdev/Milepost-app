@@ -29,6 +29,7 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 ## Known limits
 - The iPhone app builds and passes its test on a simulated iPhone (12/26/2026). It has not run on a real phone or in a car yet.
 - Speed limits exist for state and US highways only. The state data has none for county roads.
+- Highways also show the routes that share them and the street name in town, worked out from state and Census names.
 - Mileposts are the state's reference points. A green sign can sit a little off.
 - Addresses: the web version looks them up once per stop through OpenStreetMap (numbers can be estimates), or ArcGIS with your own key. OpenStreetMap allows this only for an app with very few users, so use a key for a bigger group. The iPhone app uses Apple. Confirm before relying on one.
 - Address keys are typed in on the phone and stay on it. Never put one in this repository.

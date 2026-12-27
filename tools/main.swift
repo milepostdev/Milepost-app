@@ -10,7 +10,7 @@ for r in try String(contentsOfFile: "drives.txt", encoding: .utf8).split(separat
     n += 1; if f?.road == p[0] { ok += 1 }
     let d = { (x: Double) in String(format: "%.3f", x) }
     guard let g = f else { out.append("none"); continue }
-    var c: [String] = [g.road, g.direction]
+    var c: [String] = [g.road, g.aka, g.direction]
     c.append(g.milepost.map(d) ?? "-"); c.append(g.limit.map { String($0) } ?? "-"); c.append(g.county)
     for a in g.ahead { c.append(a.name + "@" + d(a.miles)) }
     out.append(c.joined(separator: "|"))

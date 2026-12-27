@@ -10,14 +10,15 @@ public struct Crossing: Codable, Hashable, Sendable {
 
 public struct RoadFix: Codable, Hashable, Sendable {
     public var road: String
+    public var aka: String            // routes that share the road, then its street name: "CO 71 / Elm Ave"
     public var isHighway: Bool
     public var direction: String      // "Eastbound", or "" until moving
     public var milepost: Double?
     public var limit: Int?
     public var county: String
     public var ahead: [Crossing]      // nearest first, at most three
-    public init(road: String, isHighway: Bool, direction: String, milepost: Double?, limit: Int?, county: String, ahead: [Crossing]) {
-        self.road = road; self.isHighway = isHighway; self.direction = direction
+    public init(road: String, aka: String = "", isHighway: Bool, direction: String, milepost: Double?, limit: Int?, county: String, ahead: [Crossing]) {
+        self.road = road; self.aka = aka; self.isHighway = isHighway; self.direction = direction
         self.milepost = milepost; self.limit = limit; self.county = county; self.ahead = ahead
     }
 }
@@ -25,6 +26,7 @@ public struct RoadFix: Codable, Hashable, Sendable {
 public final class RoadEngine {
     struct Line {
         let name: String, highway: Bool, county: String
+        var aka: [(Double, Double, String)] = []
         var signed: [String] = []                 // direction words for rising and falling mileposts
         let pts: [[Double]]                       // lon, lat, measure
         let cross: [(m: Double, name: String)]
@@ -45,6 +47,7 @@ public final class RoadEngine {
         func d(_ v: Any) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
         for l in raw {
             add(Line(name: l["n"] as? String ?? "", highway: l["k"] as? String == "h", county: l["c"] as? String ?? "",
+                 aka: (l["a"] as? [[Any]] ?? []).map { (d($0[0]), d($0[1]), $0[2] as? String ?? "") },
                  signed: l["d"] as? [String] ?? [],
                  pts: (l["p"] as? [[Any]] ?? []).map { $0.map(d) },
                  cross: (l["x"] as? [[Any]] ?? []).map { (d($0[0]), $0[1] as? String ?? "") },
@@ -148,7 +151,7 @@ public final class RoadEngine {
         }
         let limit = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
-        let fix = RoadFix(road: l.name, isHighway: l.highway, direction: direction(l, course: course),
+        let fix = RoadFix(road: l.name, aka: l.aka.first { m >= $0.0 && m <= $0.1 }?.2 ?? "", isHighway: l.highway, direction: direction(l, course: course),
                        milepost: l.highway ? m : nil, limit: limit, county: county, ahead: ahead)
         if moving { held = fix; heldAt = (lon, lat) }
         return fix

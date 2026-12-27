@@ -24,7 +24,7 @@ struct DriveView: View {
 
     private func road(_ f: RoadFix) -> some View {
         VStack(alignment: .leading, spacing: 2) {
-            Text(f.road).font(.system(size: 40, weight: .heavy)).lineLimit(1).minimumScaleFactor(0.5)
+            Text(f.title).font(.system(size: f.aka.isEmpty ? 40 : 30, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.6)
             HStack(spacing: 12) {
                 if !f.direction.isEmpty { Text(f.direction) }
                 Text("\(f.county) County").opacity(0.8)
@@ -45,7 +45,7 @@ struct DriveView: View {
         if let n = f.ahead.first {
             VStack(alignment: .leading, spacing: 4) {
                 Text(f.direction.isEmpty ? "Nearest cross street" : "Next cross street").font(.title3).foregroundStyle(.secondary)
-                Text(n.name).font(.system(size: 60, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.45)
+                Text(n.name).font(.system(size: n.name.count > 14 ? 44 : 60, weight: .heavy)).lineLimit(3).minimumScaleFactor(0.45)
                 Text(RoadEngine.distance(n.miles)).font(.system(size: 40, weight: .semibold)).monospacedDigit()
                 ForEach(f.ahead.dropFirst(), id: \.self) { x in
                     HStack { Text(x.name); Spacer(); Text(RoadEngine.distance(x.miles)).monospacedDigit() }
