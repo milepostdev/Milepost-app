@@ -23,6 +23,7 @@ h1,p,h2{margin:0}
 #addr:empty{display:none}
 #addr{font-size:18px;font-weight:700;overflow-wrap:anywhere}
 #addr small{display:block;color:var(--dim);font-size:15px;font-weight:500}
+#set{border:2px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;font-size:16px}#set h2{font-size:22px}#set a{color:inherit}#set p{max-width:62ch}#kmsg{color:var(--dim)}
 #key{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
 #key label{flex:1 1 220px}
 #key input{display:block;width:100%;min-height:48px;font:500 16px Overpass,Arial,sans-serif;padding:6px 12px;border-radius:10px;border:2px solid var(--line);background:var(--btn);color:var(--ink)}
@@ -51,8 +52,11 @@ button.main{background:var(--sign);border-color:var(--sign);color:#fff}
 <div class="low"><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><div class="spd" id="spd"><p id="mph">0</p><p>mph</p></div></div>
 </section>
 <svg id="strip" role="img" aria-label="Cross streets ahead"></svg>
-<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="mode">Screen: auto</button><button id="find" hidden>Turn on addresses</button><button id="keys" hidden>Address key</button></div>
-<form id="key" hidden><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove</button></form>
+<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="mode">Screen: auto</button><button id="find" hidden>Turn on addresses</button><button id="keys" aria-expanded="false" aria-controls="set" hidden>Settings</button></div>
+<section id="set" hidden><h2>Settings</h2>
+<p>Better addresses (optional). The app works without this. A free ArcGIS key gives more exact house numbers. Get one at <a href="https://location.arcgis.com/pricing/">location.arcgis.com</a>, then paste it here. It stays on this phone.</p>
+<form id="key"><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove</button></form>
+<p id="kmsg" role="status"></p></section>
 <p id="note"></p>
 </main>
 <script src="engine.js"></script>
@@ -129,9 +133,9 @@ async function address(mph){
 }
 const flabel=()=>$('find').textContent=auto?'Address: on':'Turn on addresses';flabel();
 $('find').onclick=()=>{auto=!auto;try{localStorage.setItem('addr',auto?'on':'off')}catch{}flabel();if(auto){aat=null;asked=0;if(here&&!slow)$('addr').textContent='Address shows at 5 mph or below'}else{addr=null;$('addr').textContent=''}};
-$('kdel').hidden=!akey;
-$('keys').onclick=()=>{$('key').hidden=!$('key').hidden;if(!$('key').hidden)$('ain').focus()};
-const setKey=a=>{akey=a;aat=addr=null;try{a?localStorage.setItem('arc',a):localStorage.removeItem('arc')}catch{}$('ain').value='';$('key').hidden=true;$('addr').textContent='';$('kdel').hidden=!a};
+const kshow=()=>{$('kdel').hidden=!akey;$('kmsg').textContent=akey?'A key is saved on this phone.':'No key saved.'};kshow();
+$('keys').onclick=()=>{const h=$('set').hidden=!$('set').hidden;$('keys').setAttribute('aria-expanded',!h);$('keys').textContent=h?'Settings':'Close settings';if(!h)$('set').scrollIntoView({block:'nearest'})};
+const setKey=a=>{akey=a;aat=addr=null;try{a?localStorage.setItem('arc',a):localStorage.removeItem('arc')}catch{}$('ain').value='';$('addr').textContent='';kshow()};
 $('key').onsubmit=e=>{e.preventDefault();setKey($('ain').value.trim()||akey)};$('kdel').onclick=()=>setKey('');
 try{localStorage.removeItem('w3w')}catch{}
 function strip(f){
