@@ -334,6 +334,24 @@ for g in R('guardrail'):
     i=min(c)[1];q=geo[i];cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(shapely.get_coordinates(q),axis=0).T))]);mm=[v[2] for v in lines[i]['p']]
     a,b=sorted(float(np.interp(q.project(p),cu,mm)) for p in P);b=max(b,a+min(.2,(g['Length'] or 0)/5280))
     up=(g['DIR']=='5')!=bool(lines[i].get('fl'));base[i,up,'R' if g['LOCATION']=='R' else 'L'].append((a,b,KIND.get(g['Guard_Rail'],'o'),g['ROUTE']+'-'+g['IDGuardrai'],g['RefPt'] or 0))
+# A concrete or cable barrier in a narrow median serves both roadways, but was often surveyed from one. Give the other
+# direction the parts it does not already have.
+shared=0
+for (i,up,side),v in list(base.items()):
+    if side!='L': continue
+    have=sorted((x[0],x[1]) for x in base.get((i,not up,'L'),[]) if not x[3].endswith('m'))
+    for a,b,k,id_,rp in list(v):
+        if k not in 'ck' or id_.endswith('m'): continue
+        dv,wd=divided(lines[i]['r'],rp)
+        if not dv or wd>30: continue
+        x=a
+        for p,q in have+[(b,b)]:
+            if q<=x: continue
+            if p>=b: p=b
+            if p-x>.01: base[i,not up,'L'].append((x,p,k,id_+'m',rp));shared+=p-x
+            x=max(x,q)
+            if x>=b: break
+print('center barrier miles given to the other direction',round(shared,1))
 runs=C.defaultdict(list)
 for (i,up,side),v in base.items():
     o=[]
@@ -348,7 +366,6 @@ for i in range(H):
         if id_ in gone: continue
         dv,wd=divided(lines[i]['r'],rp);other=''
         if not dv: other='L' if side=='R' else 'R'
-        elif side=='L' and set(k)<=set('ck') and not any(u!=up and s=='L' and x<b and y>a for x,y,u,s,*_ in runs[i]): other='L'     # one barrier shared by both roadways
         one.append([round(a,3),round(b,3),side if up else other,other if up else side,k,id_]);cnt['divided' if dv else 'undivided']+=1
     rails.append(one)
 print('guardrail runs',sum(map(len,rails)),dict(cnt),'not placed',lost,'ids unique',len({x[5] for r in rails for x in r})==sum(map(len,rails)))
