@@ -29,6 +29,6 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 - The iPhone app builds and passes its test on a simulated iPhone (12/26/2026). It has not run on a real phone or in a car yet.
 - Speed limits exist for state and US highways only. The state data has none for county roads.
 - Mileposts are the state's reference points. A green sign can sit a little off.
-- Addresses: the web version uses OpenStreetMap when you tap Nearest address (numbers can be estimates), or ArcGIS with your own key. The iPhone app uses Apple. Confirm before relying on one.
+- Addresses: the web version looks them up by itself through OpenStreetMap (numbers can be estimates), or ArcGIS with your own key. OpenStreetMap allows this only for an app with very few users, so use a key before sharing it. The iPhone app uses Apple. Confirm before relying on one.
 - what3words needs a paid what3words key. Keys are typed in on the phone and stay on it. Never put one in this repository.
 - Data: Colorado Department of Transportation open data, retrieved 12/26/2026. Limits may lag behind posted signs. Go by the sign.

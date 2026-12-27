@@ -4,7 +4,7 @@ import Observation
 import UIKit
 
 /// Reads GPS, asks the engine what road this is, and keeps the Live Activity current.
-/// No account and no location history. When stopped, the position goes to Apple for the nearest address,
+/// No account and no location history. The position goes to Apple now and then for the nearest address,
 /// and to what3words only if a key has been added.
 @MainActor @Observable
 final class DriveModel: NSObject, CLLocationManagerDelegate {
@@ -22,6 +22,8 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
 
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
+    @ObservationIgnored private var askedAt = Date.distantPast
+    @ObservationIgnored private var askedFrom: CLLocation?
     @ObservationIgnored private var looking = false
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var engine: RoadEngine?
@@ -116,16 +118,20 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     private func lookUp(_ loc: CLLocation, mph: Double) {
         if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { words = nil; lookedUp = nil }   // the address stays up
         if let p = addressAt { addressFeet = Int(p.distance(from: loc) * 3.28084) }
-        guard mph < 5, !looking, lookedUp.map({ loc.distance(from: $0) > 15 }) ?? true else { return }
-        looking = true; lookedUp = loc
-        let key = wordsKey
+        // Stopped: look up once per stop. Driving: address only, every half mile and no more than once a minute.
+        let stopped = mph < 5 && (lookedUp.map { loc.distance(from: $0) > 15 } ?? true)
+        let rolling = mph >= 5 && Date.now.timeIntervalSince(askedAt) > 60 && (askedFrom.map { loc.distance(from: $0) > 800 } ?? true)
+        guard !looking, stopped || rolling else { return }
+        looking = true; askedAt = .now; askedFrom = loc
+        if stopped { lookedUp = loc }
+        let key = stopped ? wordsKey : ""
         Task {
             if let p = try? await CLGeocoder().reverseGeocodeLocation(loc).first, let n = p.subThoroughfare, let s = p.thoroughfare {
                 address = [n + " " + s, p.locality].compactMap { $0 }.joined(separator: ", ")
                 addressAt = p.location
                 addressFeet = Int((p.location?.distance(from: loc) ?? 0) * 3.28084)
             }
-            words = key.isEmpty ? nil : await Self.words(loc.coordinate, key: key)
+            if !key.isEmpty { words = await Self.words(loc.coordinate, key: key) }
             try? await Task.sleep(for: .seconds(3))
             looking = false
         }
