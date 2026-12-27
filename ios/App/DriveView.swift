@@ -3,8 +3,6 @@ import SwiftUI
 struct DriveView: View {
     let drive: DriveModel
     @Environment(\.scenePhase) private var phase
-    @State private var askKey = false
-    @State private var keyText = ""
 
     var body: some View {
         ZStack {
@@ -21,11 +19,6 @@ struct DriveView: View {
             }
             .foregroundStyle(.primary).padding(20) }
         }
-        .alert("what3words key", isPresented: $askKey) {
-            TextField("Key", text: $keyText).textInputAutocapitalization(.never).autocorrectionDisabled()
-            Button("Save") { drive.wordsKey = keyText.trimmingCharacters(in: .whitespaces); keyText = "" }
-            Button("Cancel", role: .cancel) { keyText = "" }
-        } message: { Text("Leave it blank to turn what3words off.") }
         .onChange(of: phase) { _, new in if new == .active { drive.refreshActivity() } }
     }
 
@@ -69,19 +62,15 @@ struct DriveView: View {
         if let c = drive.coordinate {
             VStack(alignment: .leading, spacing: 4) {
                 if let a = drive.address { Text(a); Text(RoadEngine.distance(Double(drive.addressFeet) / 5280) + " away").font(.callout).foregroundStyle(.secondary) }
-                if let w = drive.words { Text(w).foregroundStyle(Color.red) }
                 Text(String(format: "%.6f, %.6f", c.latitude, c.longitude)).monospacedDigit()
             }.font(.callout.bold()).textSelection(.enabled)
-        } else if !drive.running {
-            Button(drive.wordsKey.isEmpty ? "Add what3words" : "Change what3words key") { askKey = true }
-                .font(.title3).frame(minHeight: 44)
         }
     }
 
     private var empty: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text(drive.running ? "Looking for your road" : "Milepost").font(.system(size: 40, weight: .heavy))
-            Text(drive.running ? "Covers eight eastern Colorado counties."
+            Text(drive.running ? "Covers roads in Colorado."
                                : "Start the drive before you pull out. It shows on CarPlay by itself.").font(.title3)
         }
     }

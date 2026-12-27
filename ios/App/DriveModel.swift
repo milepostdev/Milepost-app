@@ -4,8 +4,7 @@ import Observation
 import UIKit
 
 /// Reads GPS, asks the engine what road this is, and keeps the Live Activity current.
-/// No account and no location history. The position goes to Apple now and then for the nearest address,
-/// and to what3words only if a key has been added.
+/// No account and no location history. The position goes to Apple when stopped, for the nearest address.
 @MainActor @Observable
 final class DriveModel: NSObject, CLLocationManagerDelegate {
     var fix: RoadFix?
@@ -14,17 +13,12 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var coordinate: CLLocationCoordinate2D?
     var address: String?
     var addressFeet = 0
-    var words: String?
-    var wordsKey = UserDefaults.standard.string(forKey: "w3w") ?? "" {
-        didSet { UserDefaults.standard.set(wordsKey, forKey: "w3w"); words = nil; lookedUp = nil }
-    }
-    var message: String?
-
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
     @ObservationIgnored private var looking = false
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var engine: RoadEngine?
+    @ObservationIgnored private var areas = Set<String>()
     @ObservationIgnored private var session: CLBackgroundActivitySession?
     @ObservationIgnored private var activity: Activity<DriveAttributes>?
     @ObservationIgnored private var sent: (state: DriveAttributes.ContentState, at: Date)?
@@ -35,7 +29,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         manager.desiredAccuracy = kCLLocationAccuracyBestForNavigation
         manager.activityType = .automotiveNavigation
         manager.pausesLocationUpdatesAutomatically = false
-        if let url = Bundle.main.url(forResource: "roads", withExtension: "json"), let data = try? Data(contentsOf: url) {
+        if let url = Bundle.main.url(forResource: "highways", withExtension: "json", subdirectory: "data"), let data = try? Data(contentsOf: url) {
             engine = try? RoadEngine(json: data)
         }
         if engine == nil { message = "Road data is missing from this build." }
@@ -88,7 +82,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         UIApplication.shared.isIdleTimerDisabled = false
         let old = activity; activity = nil; sent = nil
         Task { await old?.end(nil, dismissalPolicy: .immediate) }
-        fix = nil; mph = 0; coordinate = nil; address = nil; addressAt = nil; words = nil; lookedUp = nil
+        fix = nil; mph = 0; coordinate = nil; address = nil; addressAt = nil; lookedUp = nil
     }
 
     /// Apple ends a Live Activity after eight hours. Call when the app comes to the front.
@@ -105,6 +99,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         guard loc.horizontalAccuracy >= 0, loc.horizontalAccuracy < 60, loc.timestamp.timeIntervalSinceNow > -10 else { return }
         let speed = loc.speed >= 0 ? loc.speed * 2.23694 : 0
         mph = Int(speed.rounded())
+        loadAreas(loc.coordinate)
         fix = engine?.locate(lat: loc.coordinate.latitude, lon: loc.coordinate.longitude,
                              course: loc.course >= 0 ? loc.course : nil, mph: speed)
         coordinate = loc.coordinate
@@ -112,35 +107,38 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         push()
     }
 
-    /// Address and what3words change every few feet, so both are only looked up when nearly stopped.
+    /// Addresses change every few feet, so they are only looked up when nearly stopped.
     private func lookUp(_ loc: CLLocation, mph: Double) {
-        if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { words = nil; lookedUp = nil }   // the address stays up
+        if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { lookedUp = nil }   // the address stays up
         if let p = addressAt { addressFeet = Int(p.distance(from: loc) * 3.28084) }
         // Only at 5 mph or below, and again only after moving a bit.
         guard mph.rounded() <= 5, !looking, lookedUp.map({ loc.distance(from: $0) > 15 }) ?? true else { return }
         looking = true; lookedUp = loc
-        let key = wordsKey
         Task {
             if let p = try? await CLGeocoder().reverseGeocodeLocation(loc).first, let n = p.subThoroughfare, let s = p.thoroughfare {
                 address = [n + " " + s, p.locality].compactMap { $0 }.joined(separator: ", ")
                 addressAt = p.location
                 addressFeet = Int((p.location?.distance(from: loc) ?? 0) * 3.28084)
             }
-            if !key.isEmpty { words = await Self.words(loc.coordinate, key: key) }
             try? await Task.sleep(for: .seconds(3))
             looking = false
         }
     }
 
-    private static func words(_ c: CLLocationCoordinate2D, key: String) async -> String {
-        struct Reply: Decodable { var words: String? }
-        let at = String(format: "%.6f%%2C%.6f", c.latitude, c.longitude)
-        guard let url = URL(string: "https://api.what3words.com/v3/convert-to-3wa?coordinates=" + at) else { return "" }
-        var r = URLRequest(url: url, timeoutInterval: 10)
-        r.setValue(key, forHTTPHeaderField: "X-Api-Key")
-        guard let (data, _) = try? await URLSession.shared.data(for: r) else { return "what3words needs a signal" }
-        if let w = (try? JSONDecoder().decode(Reply.self, from: data))?.words { return "///" + w }
-        return "what3words did not accept that key or plan"
+    /// The whole state ships inside the app. Local roads are read in as you get near them, nearest first, a few at a time.
+    private func loadAreas(_ c: CLLocationCoordinate2D) {
+        let x = Int((c.longitude * 10).rounded(.down)), y = Int((c.latitude * 10).rounded(.down))
+        var want: [(Double, String)] = []
+        for i in -2...2 { for j in -2...2 {
+            let key = "\(x + i)_\(y + j)"
+            if !areas.contains(key) { want.append((hypot(Double(x + i) + 0.5 - c.longitude * 10, Double(y + j) + 0.5 - c.latitude * 10), key)) }
+        } }
+        for (_, key) in want.sorted(by: { $0.0 < $1.0 }).prefix(3) {
+            areas.insert(key)
+            if let url = Bundle.main.url(forResource: key, withExtension: "json", subdirectory: "data/t"), let data = try? Data(contentsOf: url) {
+                try? engine?.addArea(json: data)
+            }
+        }
     }
 
     /// Sends when what is on screen would change, at most once a second.

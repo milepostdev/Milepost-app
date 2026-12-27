@@ -1,10 +1,11 @@
 # Milepost: highway, milepost and next cross street for iPhone and CarPlay
 
-Shows the highway, milepost, next cross street, posted speed limit and your speed. Also shows coordinates, the nearest address and, with a key, what3words. Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties, Colorado.
+Shows the highway, milepost, next cross street, posted speed limit and your speed. Also shows coordinates and the nearest address. Covers all of Colorado: every state, US and interstate highway loads at once, and local roads load by area.
 
 - `ios/` iPhone app. Its Live Activity shows on the CarPlay Dashboard (iOS 26 or later on the phone).
 - `web/` the same display as a web page, for the phone screen only. No CarPlay.
-- `tools/` rebuilds the road data and tests the road matching.
+- `web/data/` the road data. Both versions use it.
+- `tools/` downloads the public data (Actions, Download road data, saved to the raw-data branch), builds `web/data/` with `build_state.py`, and tests it.
 
 ## Web version (free)
 1. Put this folder in a public GitHub repository with `main` as the branch.
@@ -30,5 +31,5 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 - Speed limits exist for state and US highways only. The state data has none for county roads.
 - Mileposts are the state's reference points. A green sign can sit a little off.
 - Addresses: the web version looks them up once per stop through OpenStreetMap (numbers can be estimates), or ArcGIS with your own key. OpenStreetMap allows this only for an app with very few users, so use a key for a bigger group. The iPhone app uses Apple. Confirm before relying on one.
-- what3words needs a paid what3words key. Keys are typed in on the phone and stay on it. Never put one in this repository.
-- Data: Colorado Department of Transportation open data, retrieved 12/26/2026. Limits may lag behind posted signs. Go by the sign.
+- Address keys are typed in on the phone and stay on it. Never put one in this repository.
+- Data: Colorado Department of Transportation open data, with county road names checked against the US Census, retrieved 12/26/2026. Limits may lag behind posted signs. Go by the sign.

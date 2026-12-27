@@ -14,7 +14,7 @@ targets:
   Milepost:
     type: application
     platform: iOS
-    sources: [App, Core]
+    sources: [App, Core, { path: ../web/data, type: folder }]
     dependencies: [{ target: MilepostWidget }]
     settings: { base: { PRODUCT_BUNDLE_IDENTIFIER: "${BUNDLE_ID}", ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon } }
     info:

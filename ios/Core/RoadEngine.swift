@@ -25,14 +25,17 @@ public struct RoadFix: Codable, Hashable, Sendable {
 public final class RoadEngine {
     struct Line {
         let name: String, highway: Bool, county: String
+        var signed: [String] = []                 // direction words for rising and falling mileposts
         let pts: [[Double]]                       // lon, lat, measure
         let cross: [(m: Double, name: String)]
         let limits: [[Double]]                    // from, to, mph
         let counties: [(Double, Double, String)]
     }
     struct Seg { let line: Int, i: Int }
-    static let kx = cos(38.05 * .pi / 180) * 69.172, ky = 68.99, cell = 0.25
-    let lines: [Line]
+    static let kc = 53.76, ky = 68.99, cell = 0.25      // kc only sorts roads into search cells
+    static func kx(_ lat: Double) -> Double { cos(lat * .pi / 180) * 69.172 }
+    private(set) var lines: [Line] = []
+    private var ids = Set<Int>()
     var grid: [Int: [Seg]] = [:]
     private var lastLine = -1, sign = 0.0, held: RoadFix?, heldAt = (0.0, 0.0)
 
@@ -40,44 +43,77 @@ public final class RoadEngine {
         guard let root = try JSONSerialization.jsonObject(with: json) as? [String: Any],
               let raw = root["lines"] as? [[String: Any]] else { throw CocoaError(.fileReadCorruptFile) }
         func d(_ v: Any) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
-        lines = raw.map { l in
-            Line(name: l["n"] as? String ?? "", highway: l["k"] as? String == "h", county: l["c"] as? String ?? "",
+        for l in raw {
+            add(Line(name: l["n"] as? String ?? "", highway: l["k"] as? String == "h", county: l["c"] as? String ?? "",
+                 signed: l["d"] as? [String] ?? [],
                  pts: (l["p"] as? [[Any]] ?? []).map { $0.map(d) },
                  cross: (l["x"] as? [[Any]] ?? []).map { (d($0[0]), $0[1] as? String ?? "") },
                  limits: (l["s"] as? [[Any]] ?? []).map { $0.map(d) },
-                 counties: (l["cr"] as? [[Any]] ?? []).map { (d($0[0]), d($0[1]), $0[2] as? String ?? "") })
+                 counties: (l["cr"] as? [[Any]] ?? []).map { (d($0[0]), d($0[1]), $0[2] as? String ?? "") }))
         }
-        for (li, l) in lines.enumerated() {
-            for i in 0..<max(0, l.pts.count - 1) {
-                let a = Self.cellOf(l.pts[i]), b = Self.cellOf(l.pts[i + 1])
-                for x in min(a.0, b.0)...max(a.0, b.0) {
-                    for y in min(a.1, b.1)...max(a.1, b.1) { grid[Self.key(x, y), default: []].append(Seg(line: li, i: i)) }
-                }
+    }
+    private func add(_ l: Line) {
+        let li = lines.count
+        lines.append(l)
+        for i in 0..<max(0, l.pts.count - 1) {
+            let a = Self.cellOf(l.pts[i]), b = Self.cellOf(l.pts[i + 1])
+            for x in min(a.0, b.0)...max(a.0, b.0) {
+                for y in min(a.1, b.1)...max(a.1, b.1) { grid[Self.key(x, y), default: []].append(Seg(line: li, i: i)) }
             }
         }
     }
+
+    /// One area of local roads: [id, name, county, [x, y, dx, dy...] in 1e-5 degrees, [mile * 1000, name...]].
+    public func addArea(json: Data) throws {
+        struct Area: Decodable {
+            var names: [String], lines: [Road]
+            struct Road: Decodable {
+                var id: Int, name: Int, county: Int, shape: [Int], cross: [Int]
+                init(from decoder: Decoder) throws {
+                    var c = try decoder.unkeyedContainer()
+                    id = try c.decode(Int.self); name = try c.decode(Int.self); county = try c.decode(Int.self)
+                    shape = try c.decode([Int].self); cross = try c.decode([Int].self)
+                }
+            }
+        }
+        let area = try JSONDecoder().decode(Area.self, from: json)
+        for r in area.lines where ids.insert(r.id).inserted {
+            var x = r.shape[0], y = r.shape[1], m = 0.0
+            let k = Self.kx(Double(y) / 1e5)
+            var pts = [[Double(x) / 1e5, Double(y) / 1e5, 0]]
+            for i in stride(from: 2, to: r.shape.count - 1, by: 2) {
+                x += r.shape[i]; y += r.shape[i + 1]
+                let a = Double(r.shape[i]) / 1e5 * k, b = Double(r.shape[i + 1]) / 1e5 * Self.ky
+                m += (a * a + b * b).squareRoot()
+                pts.append([Double(x) / 1e5, Double(y) / 1e5, m])
+            }
+            var cross: [(m: Double, name: String)] = []
+            for i in stride(from: 0, to: r.cross.count - 1, by: 2) { cross.append((Double(r.cross[i]) / 1000, area.names[r.cross[i + 1]])) }
+            add(Line(name: area.names[r.name], highway: false, county: area.names[r.county], pts: pts, cross: cross, limits: [], counties: []))
+        }
+    }
     static func cellOf(_ p: [Double]) -> (Int, Int) {
-        (Int((p[0] * kx / cell).rounded(.down)), Int((p[1] * ky / cell).rounded(.down)))
+        (Int((p[0] * kc / cell).rounded(.down)), Int((p[1] * ky / cell).rounded(.down)))
     }
     static func key(_ x: Int, _ y: Int) -> Int { x * 1_000_003 + y }
 
     /// course: degrees clockwise from north, nil when unknown. mph: current speed.
     public func locate(lat: Double, lon: Double, course: Double?, mph: Double) -> RoadFix? {
-        let px = lon * Self.kx, py = lat * Self.ky
+        let kx = Self.kx(lat), px = lon * kx, py = lat * Self.ky
         let c = Self.cellOf([lon, lat])
         let moving = course != nil && mph > 4
         let rad = (course ?? 0) * .pi / 180, hx = sin(rad), hy = cos(rad)
         // Stopped: stay on the road you were driving, so GPS drift cannot switch roads or lose your direction.
         let still = mph <= 4 && held != nil
-        if still, ((px - heldAt.0) * (px - heldAt.0) + (py - heldAt.1) * (py - heldAt.1)).squareRoot() < 0.03 { return held }
+        if still, hypot((lon - heldAt.0) * kx, (lat - heldAt.1) * Self.ky) < 0.03 { return held }
         var best = (score: Double.infinity, line: -1, m: 0.0, along: 0.0)
         for x in c.0 - 1...c.0 + 1 {
             for y in c.1 - 1...c.1 + 1 {
                 for s in grid[Self.key(x, y)] ?? [] {
                     if still && s.line != lastLine { continue }
                     let l = lines[s.line], a = l.pts[s.i], b = l.pts[s.i + 1]
-                    let ax = a[0] * Self.kx, ay = a[1] * Self.ky
-                    let dx = b[0] * Self.kx - ax, dy = b[1] * Self.ky - ay
+                    let ax = a[0] * kx, ay = a[1] * Self.ky
+                    let dx = b[0] * kx - ax, dy = b[1] * Self.ky - ay
                     let len = (dx * dx + dy * dy).squareRoot()
                     if len == 0 { continue }
                     let t = max(0, min(1, ((px - ax) * dx + (py - ay) * dy) / (len * len)))
@@ -114,17 +150,14 @@ public final class RoadEngine {
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
         let fix = RoadFix(road: l.name, isHighway: l.highway, direction: direction(l, course: course),
                        milepost: l.highway ? m : nil, limit: limit, county: county, ahead: ahead)
-        if moving { held = fix; heldAt = (px, py) }
+        if moving { held = fix; heldAt = (lon, lat) }
         return fix
     }
 
-    /// Highways use the signed direction (odd north and south, even east and west). Others use the compass.
+    /// Highways use the route's signed direction. Others use the compass.
     private func direction(_ l: Line, course: Double?) -> String {
         guard sign != 0 else { return "" }
-        if l.highway, let n = Int(l.name.drop { !$0.isNumber }.prefix { $0.isNumber }), let a = l.pts.first, let b = l.pts.last {
-            let up = (n % 2 == 1 ? b[1] - a[1] : b[0] - a[0]) * sign > 0
-            return n % 2 == 1 ? (up ? "Northbound" : "Southbound") : (up ? "Eastbound" : "Westbound")
-        }
+        if l.highway, l.signed.count == 2 { return l.signed[sign > 0 ? 0 : 1] }
         guard let c = course else { return "" }
         return ["Northbound", "Eastbound", "Southbound", "Westbound"][Int(((c + 45) / 90).rounded(.down)) % 4]
     }
