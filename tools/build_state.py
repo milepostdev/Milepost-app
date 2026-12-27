@@ -356,7 +356,17 @@ print('guardrail runs',sum(map(len,rails)),dict(cnt),'not placed',lost,'ids uniq
 shutil.rmtree(out,ignore_errors=True);os.makedirs(out+'/t')
 J=lambda o,f:open(f'{out}/{f}','w').write(json.dumps(o,separators=(',',':'),ensure_ascii=False))
 J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026. Local road speed limits from OpenStreetMap contributors, Open Database License, retrieved 12/27/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],a=l['a'],x=l['x']) for l in lines[:H]]),'highways.json')
-J(dict(source='Colorado Department of Transportation guardrail inventory, surveyed 2017, CC BY-SA 4.0, merged into runs',rails=rails),'rail.json')
+splits=[]
+for l in lines[:H]:
+    o=[];lo,hi=l['p'][0][2],l['p'][-1][2]
+    if l['r'][3]=='Z': o=[[lo,hi]]
+    else:
+        for a,b,y,w in sorted(div.get(l['r'],[])):
+            if not y or b<lo or a>hi: continue
+            if o and a-o[-1][1]<.02: o[-1][1]=max(o[-1][1],b)
+            else: o.append([a,b])
+    splits.append([[round(a,3),round(b,3)] for a,b in o])
+J(dict(source='Colorado Department of Transportation guardrail inventory, surveyed 2017, CC BY-SA 4.0, merged into runs',rails=rails,divided=splits),'rail.json')
 T=C.defaultdict(list)
 for i in range(H,len(lines)):
     s=set()

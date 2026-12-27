@@ -3,7 +3,7 @@ class RoadEngine{
   static ky=68.99;static cell=.25;static kc=53.76;                // kc only sorts roads into search cells
   static kx(lat){return Math.cos(lat*Math.PI/180)*69.172}
   constructor(data){
-    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;this.head=null;this.word='';this.rails=[];this.gone=new Set();this.m=0;
+    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;this.head=null;this.word='';this.rails=[];this.gone=new Set();this.maybe=new Set();this.extra={};this.divided=[];this.m=0;
     for(const l of data.lines)this.add(l);
   }
   add(l){
@@ -97,18 +97,36 @@ class RoadEngine{
   // rails: one list per highway line of [from, to, side going up the miles, side going down, types, id].
   railAt(){
     const all=this.rails[this.last],m=this.m,s=this.sign;if(!all)return null;
-    const list=[];let past=null;
-    for(const r of all){
-      if(this.gone.has(r[5]))continue;
+    const list=[],near=[];let past=null;
+    for(const r of all.concat(this.extra[this.last]||[])){
       const side=s?r[s>0?2:3]:'?';if(!side)continue;
       const a=s<0?m-r[1]:r[0]-m,b=s<0?m-r[0]:r[1]-m;                     // miles ahead to its start and its end
+      const no=this.gone.has(r[5]);
+      if(no||this.maybe.has(r[5])){if(s&&b>=-.03&&a<=(no?.03:.5))near.push({side,from:Math.max(0,a),gone:no,kinds:r[4],id:r[5]});continue}
       if(!s){const d=Math.max(0,a,-b);if(d<=25)list.push({side,from:d,to:d,kinds:r[4],id:r[5],feet:(r[1]-r[0])*5280});continue}
-      if(b<0){if(b>-.2&&(!past||b>past.b+.012))past={b,items:[{side,kinds:r[4],id:r[5]}]};else if(past&&Math.abs(b-past.b)<=.012)past.items.push({side,kinds:r[4],id:r[5]});continue}
+      if(b<0){if(b>-.03&&(!past||b>past.b+.012))past={b,items:[{side,kinds:r[4],id:r[5]}]};else if(past&&Math.abs(b-past.b)<=.012)past.items.push({side,kinds:r[4],id:r[5]});continue}
       if(a<=25)list.push({side,from:Math.max(0,a),to:b,kinds:r[4],id:r[5],feet:(r[1]-r[0])*5280});
     }
     list.sort((x,y)=>x.from-y.from||(x.id<y.id?-1:1));
+    near.sort((x,y)=>x.from-y.from||(x.id<y.id?-1:1));
     const n=list[0],items=!n?[]:!s?[n]:[n,...list.slice(1).filter(x=>x.side!==n.side&&(n.from===0?x.from===0:x.from<n.to+.01)).slice(0,1)];
-    return{miles:n?n.from:null,items,past:past?past.items:[],draw:s?list.filter(x=>x.from<6):[]};
+    return{miles:n?n.from:null,items,past:past?past.items:[],ask:near[0]||null,draw:s?list.filter(x=>x.from<6):[]};
+  }
+  // Sides for both directions of travel, from the side seen now. Across a median the other direction gets none.
+  sides(side,m=this.m){
+    const split=(this.divided[this.last]||[]).some(z=>m>=z[0]&&m<=z[1]),o=split?'':side==='L'?'R':'L';
+    return this.sign>0?[side,o]:[o,side];
+  }
+  // The highway line an added guardrail belongs to: same name, covers that mile, and closest to where it was marked.
+  lineFor(n,m,la,lo){
+    let best=.15,at=-1;
+    for(let j=0;j<this.rails.length;j++){
+      const l=this.lines[j];if(l.n!==n||m<l.p[0][2]-.02||m>l.p[l.p.length-1][2]+.02)continue;
+      let i=l.p.findIndex(q=>q[2]>m);if(i<1)i=i<0?l.p.length-1:1;
+      const a=l.p[i-1],b=l.p[i],t=Math.max(0,Math.min(1,(m-a[2])/(b[2]-a[2]||1))),d=Math.hypot((a[0]+t*(b[0]-a[0])-lo)*RoadEngine.kx(la),(a[1]+t*(b[1]-a[1])-la)*RoadEngine.ky);
+      if(d<best){best=d;at=j}
+    }
+    return at;
   }
   compass(c){
     return ['Northbound','Eastbound','Southbound','Westbound'][Math.floor((c+45)/90)%4];

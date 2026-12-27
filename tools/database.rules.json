@@ -2,13 +2,33 @@
   "rules": {
     ".read": false,
     ".write": false,
-    "gone": {
+    "marks": {
+      ".read": true,
+      "$rail": {
+        "$phone": {
+          ".write": "$rail.matches(/^([0-9][0-9][0-9][A-Z]-[0-9A-Za-z-]+[ud][RL]|A[0-9a-z]+)$/) && $rail.length < 30 && $phone.matches(/^[a-z0-9]+$/) && $phone.length == 12",
+          ".validate": "newData.hasChildren(['k', 't', 'x'])",
+          "k": { ".validate": "newData.val() == 'g' || newData.val() == 'h'" },
+          "t": { ".validate": "newData.val() == now" },
+          "x": { ".validate": "newData.isString() && newData.val().length < 160" },
+          "$other": { ".validate": false }
+        }
+      }
+    },
+    "added": {
       ".read": true,
       "$id": {
-        ".write": true,
-        ".validate": "$id.matches(/^[0-9][0-9][0-9][A-Z]-[0-9A-Za-z-]+[ud][RL]$/) && $id.length < 30 && newData.hasChildren(['t', 'x'])",
+        ".write": "!data.exists() && newData.exists() && $id.matches(/^A[0-9a-z]+$/) && $id.length < 30",
+        ".validate": "newData.hasChildren(['n', 'a', 'b', 'k', 'la', 'lo', 't'])",
+        "n": { ".validate": "newData.isString() && newData.val().length < 40" },
+        "a": { ".validate": "newData.isNumber()" },
+        "b": { ".validate": "newData.isNumber() && newData.val() >= newData.parent().child('a').val() && newData.val() - newData.parent().child('a').val() < 1.1" },
+        "u": { ".validate": "newData.val() == '' || newData.val() == 'L' || newData.val() == 'R'" },
+        "d": { ".validate": "newData.val() == '' || newData.val() == 'L' || newData.val() == 'R'" },
+        "k": { ".validate": "newData.isString() && newData.val().length == 1" },
+        "la": { ".validate": "newData.isNumber() && newData.val() > 36 && newData.val() < 42" },
+        "lo": { ".validate": "newData.isNumber() && newData.val() > -110 && newData.val() < -101" },
         "t": { ".validate": "newData.val() == now" },
-        "x": { ".validate": "newData.isString() && newData.val().length < 160" },
         "$other": { ".validate": false }
       }
     }
