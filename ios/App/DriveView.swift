@@ -51,7 +51,7 @@ struct DriveView: View {
     @ViewBuilder private func next(_ f: RoadFix) -> some View {
         if let n = f.ahead.first {
             VStack(alignment: .leading, spacing: 4) {
-                Text("Next cross street").font(.title3).foregroundStyle(.secondary)
+                Text(f.direction.isEmpty ? "Nearest cross street" : "Next cross street").font(.title3).foregroundStyle(.secondary)
                 Text(n.name).font(.system(size: 60, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.45)
                 Text(RoadEngine.distance(n.miles)).font(.system(size: 40, weight: .semibold)).monospacedDigit()
                 ForEach(f.ahead.dropFirst(), id: \.self) { x in
@@ -68,7 +68,7 @@ struct DriveView: View {
     @ViewBuilder private var place: some View {
         if let c = drive.coordinate {
             VStack(alignment: .leading, spacing: 4) {
-                if let a = drive.address { Text(a); Text("About \(drive.addressFeet) ft away").font(.callout).foregroundStyle(.secondary) }
+                if let a = drive.address { Text(a); Text(RoadEngine.distance(Double(drive.addressFeet) / 5280) + " away").font(.callout).foregroundStyle(.secondary) }
                 if let w = drive.words { Text(w).foregroundStyle(Color.red) }
                 Text(String(format: "%.6f, %.6f", c.latitude, c.longitude)).monospacedDigit()
             }.font(.callout.bold()).textSelection(.enabled)

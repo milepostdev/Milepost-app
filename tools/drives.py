@@ -13,4 +13,6 @@ for l in H+random.sample(Q,150):
       for i in range(n):
         t=(i+.5)/n;e=lambda:random.gauss(0,.0025)   # about 13 ft of GPS noise
         out.append(f"{l['n']}|{a[2]+t*(b[2]-a[2]):.4f}|{a[1]+t*(b[1]-a[1])+e()/ky:.7f}|{a[0]+t*(b[0]-a[0])+e()/kx:.7f}|{(c+random.gauss(0,4))%360:.2f}|55")
+        if random.random()<.06:
+          for _ in range(3): out.append(f"{l['n']}|{a[2]+t*(b[2]-a[2]):.4f}|{a[1]+t*(b[1]-a[1])+random.gauss(0,.006)/ky:.7f}|{a[0]+t*(b[0]-a[0])+random.gauss(0,.006)/kx:.7f}|{random.random()*360:.2f}|0")
 open('drives.txt','w').write('\n'.join(out));print(len(out))

@@ -34,7 +34,7 @@ public final class RoadEngine {
     static let kx = cos(38.05 * .pi / 180) * 69.172, ky = 68.99, cell = 0.25
     let lines: [Line]
     var grid: [Int: [Seg]] = [:]
-    private var lastLine = -1, sign = 0.0
+    private var lastLine = -1, sign = 0.0, held: RoadFix?, heldAt = (0.0, 0.0)
 
     public init(json: Data) throws {
         guard let root = try JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -67,10 +67,14 @@ public final class RoadEngine {
         let c = Self.cellOf([lon, lat])
         let moving = course != nil && mph > 4
         let rad = (course ?? 0) * .pi / 180, hx = sin(rad), hy = cos(rad)
+        // Stopped: stay on the road you were driving, so GPS drift cannot switch roads or lose your direction.
+        let still = mph <= 4 && held != nil
+        if still, ((px - heldAt.0) * (px - heldAt.0) + (py - heldAt.1) * (py - heldAt.1)).squareRoot() < 0.03 { return held }
         var best = (score: Double.infinity, line: -1, m: 0.0, along: 0.0)
         for x in c.0 - 1...c.0 + 1 {
             for y in c.1 - 1...c.1 + 1 {
                 for s in grid[Self.key(x, y)] ?? [] {
+                    if still && s.line != lastLine { continue }
                     let l = lines[s.line], a = l.pts[s.i], b = l.pts[s.i + 1]
                     let ax = a[0] * Self.kx, ay = a[1] * Self.ky
                     let dx = b[0] * Self.kx - ax, dy = b[1] * Self.ky - ay
@@ -89,7 +93,10 @@ public final class RoadEngine {
                 }
             }
         }
-        guard best.line >= 0 else { lastLine = -1; sign = 0; return nil }
+        guard best.line >= 0 else {
+            if still { return held }
+            held = nil; lastLine = -1; sign = 0; return nil
+        }
         if best.line != lastLine { sign = 0; lastLine = best.line }
         if moving && abs(best.along) > 0.3 { sign = best.along > 0 ? 1 : -1 }
         let l = lines[best.line], m = best.m
@@ -100,11 +107,15 @@ public final class RoadEngine {
                 if gap > 0.008 { ahead.append(Crossing(name: x.name, miles: gap)) }
                 if ahead.count == 3 { break }
             }
+        } else if let n = l.cross.min(by: { abs($0.m - m) < abs($1.m - m) }) {
+            ahead.append(Crossing(name: n.name, miles: abs(n.m - m)))      // no direction yet: closest either way
         }
         let limit = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
-        return RoadFix(road: l.name, isHighway: l.highway, direction: direction(l, course: course),
+        let fix = RoadFix(road: l.name, isHighway: l.highway, direction: direction(l, course: course),
                        milepost: l.highway ? m : nil, limit: limit, county: county, ahead: ahead)
+        if moving { held = fix; heldAt = (px, py) }
+        return fix
     }
 
     /// Highways use the signed direction (odd north and south, even east and west). Others use the compass.

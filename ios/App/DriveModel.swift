@@ -21,6 +21,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var message: String?
 
     @ObservationIgnored private var lookedUp: CLLocation?
+    @ObservationIgnored private var addressAt: CLLocation?
     @ObservationIgnored private var looking = false
     @ObservationIgnored private let manager = CLLocationManager()
     @ObservationIgnored private var engine: RoadEngine?
@@ -87,7 +88,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         UIApplication.shared.isIdleTimerDisabled = false
         let old = activity; activity = nil; sent = nil
         Task { await old?.end(nil, dismissalPolicy: .immediate) }
-        fix = nil; mph = 0; coordinate = nil; address = nil; words = nil; lookedUp = nil
+        fix = nil; mph = 0; coordinate = nil; address = nil; addressAt = nil; words = nil; lookedUp = nil
     }
 
     /// Apple ends a Live Activity after eight hours. Call when the app comes to the front.
@@ -113,15 +114,17 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
 
     /// Address and what3words change every few feet, so both are only looked up when nearly stopped.
     private func lookUp(_ loc: CLLocation, mph: Double) {
-        if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { address = nil; words = nil; lookedUp = nil }
+        if let l = lookedUp, loc.distance(from: l) > 60, mph > 5 { words = nil; lookedUp = nil }   // the address stays up
+        if let p = addressAt { addressFeet = Int(p.distance(from: loc) * 3.28084) }
         guard mph < 5, !looking, lookedUp.map({ loc.distance(from: $0) > 15 }) ?? true else { return }
         looking = true; lookedUp = loc
         let key = wordsKey
         Task {
             if let p = try? await CLGeocoder().reverseGeocodeLocation(loc).first, let n = p.subThoroughfare, let s = p.thoroughfare {
                 address = [n + " " + s, p.locality].compactMap { $0 }.joined(separator: ", ")
+                addressAt = p.location
                 addressFeet = Int((p.location?.distance(from: loc) ?? 0) * 3.28084)
-            } else { address = nil }
+            }
             words = key.isEmpty ? nil : await Self.words(loc.coordinate, key: key)
             try? await Task.sleep(for: .seconds(3))
             looking = false
