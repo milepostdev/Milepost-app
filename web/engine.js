@@ -3,7 +3,7 @@ class RoadEngine{
   static ky=68.99;static cell=.25;static kc=53.76;                // kc only sorts roads into search cells
   static kx(lat){return Math.cos(lat*Math.PI/180)*69.172}
   constructor(data){
-    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;
+    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;
     for(const l of data.lines)this.add(l);
   }
   add(l){
@@ -25,6 +25,10 @@ class RoadEngine{
   }
   cellOf(p){return[Math.floor(p[0]*RoadEngine.kc/RoadEngine.cell),Math.floor(p[1]*RoadEngine.ky/RoadEngine.cell)]}
   locate(lat,lon,course,mph){
+    const f=this.find(lat,lon,course,mph);if(!f||f.limit!=null)return f;
+    const n=this.near(lat,lon,mph);return n?{...f,limit:n.v,limitRoad:n.road}:f;
+  }
+  find(lat,lon,course,mph){
     const ky=RoadEngine.ky,kx=RoadEngine.kx(lat),px=lon*kx,py=lat*ky,c=this.cellOf([lon,lat]);
     const moving=course!=null&&mph>4,r=(course||0)*Math.PI/180,hx=Math.sin(r),hy=Math.cos(r);
     let best={score:Infinity,line:-1};
@@ -52,15 +56,30 @@ class RoadEngine{
     // No direction yet: name the closest cross street either way.
     else{let n=null;for(const x of l.x)if(!n||Math.abs(x[0]-m)<Math.abs(n[0]-m))n=x;if(n)ahead.push({name:n[1],miles:Math.abs(n[0]-m)})}
     const at=q=>(q||[]).find(z=>m>=z[0]&&m<=z[1]);
-    const own=at(l.s)?.[2]??null;if(own!=null)this.limit={v:own,lat,lon};
-    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:own??this.kept(lat,lon,mph),county:at(l.cr)?.[2]??l.c,ahead};
+    const own=at(l.s)?.[2]??null;if(own!=null)this.limit={v:own,lat,lon,road:l.n};
+    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:own,limitRoad:'',county:at(l.cr)?.[2]??l.c,ahead};
     if(moving){this.held=f;this.at=[lon,lat]}
     return f;
   }
-  // The last posted limit stays up at 10 mph or less within a quarter mile, such as after pulling off the highway to stop.
-  kept(lat,lon,mph){
-    const k=this.limit;
-    return k&&mph<=10&&Math.hypot((lon-k.lon)*RoadEngine.kx(lat),(lat-k.lat)*RoadEngine.ky)<.25?k.v:null;
+  // At 10 mph or less on a road with no listed limit: the road just driven if it is within a quarter mile,
+  // otherwise the closest highway within two miles. Always says which road the limit belongs to.
+  near(lat,lon,mph){
+    if(mph>10)return null;
+    const kx=RoadEngine.kx(lat),ky=RoadEngine.ky,k=this.limit;
+    if(k&&Math.hypot((lon-k.lon)*kx,(lat-k.lat)*ky)<.25)return{v:k.v,road:k.road};
+    const c=this.nearAt;if(c&&Math.hypot((lon-c.lon)*kx,(lat-c.lat)*ky)<.02)return c.hit;
+    let best=2,hit=null;
+    for(const l of this.lines){
+      if(l.k!=='h')continue;
+      for(let i=0;i<l.p.length-1;i++){
+        const a=l.p[i],b=l.p[i+1];
+        if(Math.min(a[1],b[1])-lat>.03||lat-Math.max(a[1],b[1])>.03||Math.min(a[0],b[0])-lon>.04||lon-Math.max(a[0],b[0])>.04)continue;
+        const ax=(a[0]-lon)*kx,ay=(a[1]-lat)*ky,dx=(b[0]-a[0])*kx,dy=(b[1]-a[1])*ky,q=dx*dx+dy*dy;
+        const t=q?Math.max(0,Math.min(1,-(ax*dx+ay*dy)/q)):0,d=Math.sqrt((ax+t*dx)**2+(ay+t*dy)**2);
+        if(d<best){const m=a[2]+t*(b[2]-a[2]),z=l.s.find(z=>m>=z[0]&&m<=z[1]);if(z){best=d;hit={v:z[2],road:l.n}}}
+      }
+    }
+    this.nearAt={lat,lon,hit};return hit;
   }
   dir(l,c){
     if(!this.sign)return'';

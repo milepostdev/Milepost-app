@@ -22,7 +22,7 @@ struct DriveLiveActivity: Widget {
                         if let mp = f?.milepostText { Text(mp).monospacedDigit() }
                     }
                 }
-                DynamicIslandExpandedRegion(.trailing) { LimitSign(limit: f?.limit, size: 44) }
+                DynamicIslandExpandedRegion(.trailing) { LimitSign(limit: (f?.limitRoad ?? "").isEmpty ? f?.limit : nil, size: 44) }
                 DynamicIslandExpandedRegion(.bottom) {
                     HStack {
                         NextStreet(fix: f, size: 24)
@@ -83,7 +83,7 @@ struct DriveCard: View {
             place.font(.system(size: 16, weight: .heavy))
             HStack(spacing: 8) {
                 Text("\(state.mph) mph").foregroundStyle(overColor(state.mph, limit: state.fix?.limit) ?? .white)
-                if let l = state.fix?.limit { Text("Limit \(l)") }
+                if let l = state.fix?.limit { Text((state.fix?.limitRoad ?? "").isEmpty ? "Limit \(l)" : "\(state.fix?.limitRoad ?? "") limit \(l)").lineLimit(1).minimumScaleFactor(0.6) }
             }.font(.system(size: 13, weight: .bold)).monospacedDigit()
         }
         .padding(8).frame(maxWidth: .infinity, alignment: .leading)
@@ -100,7 +100,10 @@ struct DriveCard: View {
                 Text("\(state.mph)").foregroundStyle(overColor(state.mph, limit: state.fix?.limit) ?? .white).font(.system(size: 34, weight: .heavy)).monospacedDigit()
                 Text("mph").font(.caption)
             }
-            LimitSign(limit: state.fix?.limit, size: 60)
+            VStack(spacing: 2) {
+                LimitSign(limit: state.fix?.limit, size: 56)
+                if let r = state.fix?.limitRoad, !r.isEmpty { Text(r).font(.caption2.bold()) }
+            }
         }.padding(14)
     }
 }

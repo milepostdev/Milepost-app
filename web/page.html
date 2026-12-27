@@ -35,6 +35,7 @@ svg{display:block;width:100%;height:112px}
 .spd.over{background:#ffb000;color:#000;margin-right:0}
 .spd.high{background:#cf1717;color:#fff;margin-right:0}
 .limit{background:var(--plate);color:#000;border-radius:10px;width:112px;padding:12px 0 6px;text-align:center;box-shadow:0 0 0 1px var(--line),inset 0 0 0 4px var(--plate),inset 0 0 0 7px #000;font-weight:900;font-size:19px;line-height:1.05}
+#limr{width:112px;text-align:center;font-size:17px;font-weight:700;line-height:1.15;padding-top:6px}#limr:empty{display:none}
 .limit b{display:block;font-size:62px;line-height:1.05}
 .ctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 button,select{font:700 17px Overpass,Arial,sans-serif;min-height:48px;padding:6px 18px;border-radius:10px;border:2px solid var(--line);background:var(--btn);color:var(--ink);max-width:100%}
@@ -54,7 +55,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir">&nbsp;</p></div><p id="mp"></p></section>
 <section class="mid">
 <div class="next"><p id="nlab">Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="addr"></p><p id="pos">&nbsp;</p></div>
-<div class="low"><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><div class="spd" id="spd"><p id="mph">0</p><p>mph</p></div></div>
+<div class="low"><div><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><p id="limr"></p></div><div class="spd" id="spd"><p id="mph">0</p><p>mph</p></div></div>
 </section>
 <svg id="strip" role="img" aria-label="Cross streets ahead"></svg>
 <div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="mode">Screen: auto</button><button id="find" hidden>Turn on addresses</button><button id="keys" aria-expanded="false" aria-controls="set" hidden>Settings</button></div>
@@ -75,7 +76,7 @@ $('gps').hidden=$('keys').hidden=hosted;
 const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
-  const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??(here?eng.kept(here[0],here[1],mph):null)??'--';
+  const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);const nl=!f&&here?eng.near(here[0],here[1],mph):null;$('lim').textContent=f?.limit??nl?.v??'--';$('limr').textContent=f?.limitRoad||nl?.road||'';
   $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):idx?'Covers roads in Colorado':'Loading';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
   const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
@@ -163,7 +164,7 @@ function strip(f){
     if(room){const t=document.createElement('i');t.textContent=name;used[row].push([L,L+W]);h+=`<text x="${end?x+5:x-5}" y="${row?104:18}" text-anchor="${end?'end':'start'}" fill="var(${i?'--dim':'--ink'})" font-size="15" font-weight="700">${t.innerHTML}</text>`;}});
   s.innerHTML=h+`<path d="M12 46l22 9-22 9 5-9z" fill="var(--ink)"/>`;
 }
-function pick(i){const [,n,a,b,g]=DEMOS[i],l=eng.lines.find(l=>l.n===n&&l.p[0][2]<=Math.min(a,b)&&l.p.at(-1)[2]>=Math.max(a,b));demo={l,m:a,a,b,g,v:0};eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;last=null}
+function pick(i){const [,n,a,b,g]=DEMOS[i],l=eng.lines.find(l=>l.n===n&&l.p[0][2]<=Math.min(a,b)&&l.p.at(-1)[2]>=Math.max(a,b));demo={l,m:a,a,b,g,v:0};eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;eng.nearAt=null;last=null}
 function tick(t){
   requestAnimationFrame(tick);if(watch!=null||!playing||!demo)return;
   const dt=last?Math.min(.2,(t-last)/1000):0;last=t;const {l,g}=demo;
@@ -217,7 +218,7 @@ async function area(la,lo){
 }
 $('gps').onclick=async()=>{
   if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;prev=null;held=0;aat=here=addr=null;$('find').hidden=true;$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);keepOn();return}
-  eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
+  eng.last=-1;eng.sign=0;eng.held=null;eng.limit=null;eng.nearAt=null;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
   watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);area(c.latitude,c.longitude);here=[c.latitude,c.longitude];show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);if(v>5)running();place(c.latitude,c.longitude);hello(c.latitude,c.longitude);putAddr();address(v)},
     e=>{if(e.code!==1){$('note').textContent='Waiting for a GPS signal.';return}
       $('gps').onclick();demo=null;show(null,0);$('pos').textContent='';$('road').textContent='Location is off';$('dir').textContent='Allow it for this site, then tap Use my GPS';$('note').textContent='On iPhone: Settings, Privacy & Security, Location Services, Safari Websites. Then reload this page.'},{enableHighAccuracy:true,maximumAge:0});

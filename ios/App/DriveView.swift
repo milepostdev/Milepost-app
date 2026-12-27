@@ -101,7 +101,10 @@ struct DriveView: View {
 
     private var bottom: some View {
         HStack(alignment: .bottom) {
-            LimitSign(limit: drive.limit, size: 100)
+            VStack(spacing: 4) {
+                LimitSign(limit: drive.limit, size: 100)
+                if !drive.limitRoad.isEmpty { Text(drive.limitRoad).font(.callout.bold()) }
+            }
             Spacer()
             let over = overColor(drive.mph, limit: drive.limit)
             VStack(alignment: .trailing, spacing: 0) {

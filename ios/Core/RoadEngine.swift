@@ -8,6 +8,11 @@ public struct Crossing: Codable, Hashable, Sendable {
     public init(name: String, miles: Double) { self.name = name; self.miles = miles }
 }
 
+public struct PostedLimit: Hashable, Sendable {
+    public var mph: Int
+    public var road: String
+}
+
 public struct RoadFix: Codable, Hashable, Sendable {
     public var road: String
     public var aka: String            // routes that share the road, then its street name: "CO 71 / Elm Ave"
@@ -15,6 +20,7 @@ public struct RoadFix: Codable, Hashable, Sendable {
     public var direction: String      // "Eastbound", or "" until moving
     public var milepost: Double?
     public var limit: Int?
+    public var limitRoad = ""         // set when the limit belongs to a nearby road instead
     public var county: String
     public var ahead: [Crossing]      // nearest first, at most three
     public init(road: String, aka: String = "", isHighway: Bool, direction: String, milepost: Double?, limit: Int?, county: String, ahead: [Crossing]) {
@@ -40,7 +46,8 @@ public final class RoadEngine {
     private var ids = Set<Int>()
     var grid: [Int: [Seg]] = [:]
     private var lastLine = -1, sign = 0.0, held: RoadFix?, heldAt = (0.0, 0.0)
-    private var lastLimit: (mph: Int, lat: Double, lon: Double)?
+    private var lastLimit: (hit: PostedLimit, lat: Double, lon: Double)?
+    private var nearAt: (lat: Double, lon: Double, hit: PostedLimit?)?
 
     public init(json: Data) throws {
         guard let root = try JSONSerialization.jsonObject(with: json) as? [String: Any],
@@ -103,6 +110,11 @@ public final class RoadEngine {
 
     /// course: degrees clockwise from north, nil when unknown. mph: current speed.
     public func locate(lat: Double, lon: Double, course: Double?, mph: Double) -> RoadFix? {
+        guard var f = find(lat: lat, lon: lon, course: course, mph: mph) else { return nil }
+        if f.limit == nil, let n = nearLimit(lat: lat, lon: lon, mph: mph) { f.limit = n.mph; f.limitRoad = n.road }
+        return f
+    }
+    private func find(lat: Double, lon: Double, course: Double?, mph: Double) -> RoadFix? {
         let kx = Self.kx(lat), px = lon * kx, py = lat * Self.ky
         let c = Self.cellOf([lon, lat])
         let moving = course != nil && mph > 4
@@ -151,22 +163,42 @@ public final class RoadEngine {
             ahead.append(Crossing(name: n.name, miles: abs(n.m - m)))      // no direction yet: closest either way
         }
         let own = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
-        if let own { lastLimit = (own, lat, lon) }
-        let limit = own ?? keptLimit(lat: lat, lon: lon, mph: mph)
+        if let own { lastLimit = (PostedLimit(mph: own, road: l.name), lat, lon) }
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
         let fix = RoadFix(road: l.name, aka: l.aka.first { m >= $0.0 && m <= $0.1 }?.2 ?? "", isHighway: l.highway, direction: direction(l, course: course),
-                       milepost: l.highway ? m : nil, limit: limit, county: county, ahead: ahead)
+                       milepost: l.highway ? m : nil, limit: own, county: county, ahead: ahead)
         if moving { held = fix; heldAt = (lon, lat) }
         return fix
     }
 
     /// Clears what is remembered from the last drive.
-    public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil }
+    public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil; nearAt = nil }
 
-    /// The last posted limit stays up at 10 mph or less within a quarter mile, such as after pulling off the highway to stop.
-    public func keptLimit(lat: Double, lon: Double, mph: Double) -> Int? {
-        guard let k = lastLimit, mph <= 10, hypot((lon - k.lon) * Self.kx(lat), (lat - k.lat) * Self.ky) < 0.25 else { return nil }
-        return k.mph
+    /// At 10 mph or less on a road with no listed limit: the road just driven if it is within a quarter mile,
+    /// otherwise the closest highway within two miles. Always says which road the limit belongs to.
+    public func nearLimit(lat: Double, lon: Double, mph: Double) -> PostedLimit? {
+        guard mph <= 10 else { return nil }
+        let kx = Self.kx(lat), ky = Self.ky
+        if let k = lastLimit, hypot((lon - k.lon) * kx, (lat - k.lat) * ky) < 0.25 { return k.hit }
+        if let c = nearAt, hypot((lon - c.lon) * kx, (lat - c.lat) * ky) < 0.02 { return c.hit }
+        var best = 2.0, hit: PostedLimit?
+        for l in lines where l.highway {
+            for i in 0..<max(0, l.pts.count - 1) {
+                let a = l.pts[i], b = l.pts[i + 1]
+                if min(a[1], b[1]) - lat > 0.03 || lat - max(a[1], b[1]) > 0.03 { continue }
+                if min(a[0], b[0]) - lon > 0.04 || lon - max(a[0], b[0]) > 0.04 { continue }
+                let ax = (a[0] - lon) * kx, ay = (a[1] - lat) * ky
+                let dx = (b[0] - a[0]) * kx, dy = (b[1] - a[1]) * ky, q = dx * dx + dy * dy
+                let t = q > 0 ? max(0, min(1, -(ax * dx + ay * dy) / q)) : 0
+                let ex = ax + t * dx, ey = ay + t * dy, d = (ex * ex + ey * ey).squareRoot()
+                if d < best {
+                    let m = a[2] + t * (b[2] - a[2])
+                    if let z = l.limits.first(where: { m >= $0[0] && m <= $0[1] }) { best = d; hit = PostedLimit(mph: Int(z[2]), road: l.name) }
+                }
+            }
+        }
+        nearAt = (lat, lon, hit)
+        return hit
     }
 
     /// Highways use the route's signed direction. Others use the compass.
