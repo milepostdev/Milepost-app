@@ -62,7 +62,7 @@ const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 we
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
 $('gps').hidden=$('w3w').hidden=hosted;
 const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you tap Nearest address or add a key. Addresses without a key come from OpenStreetMap contributors and can be estimates. Keep this screen open while driving.';
-let eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
+let awake=false,eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
   $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):'Covers eight eastern Colorado counties';
@@ -152,10 +152,11 @@ $('gps').onclick=async()=>{
   if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;aat=here=null;$('find').hidden=true;$('words').textContent=$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
   eng.last=-1;eng.sign=0;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
   watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);words(c.latitude,c.longitude,v);if(v<5)address(false);else if(aat&&feet(aat,here)>300){aat=null;$('addr').textContent=''}},
-    e=>{$('note').textContent=e.code===1?'Location is blocked. Allow it for this site in your phone settings, then reload.':'Waiting for a GPS signal.'},{enableHighAccuracy:true,maximumAge:0});
-  const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});wake();document.addEventListener('visibilitychange',()=>{if(!document.hidden&&watch!=null)wake()});
+    e=>{if(e.code!==1){$('note').textContent='Waiting for a GPS signal.';return}
+      $('gps').onclick();demo=null;show(null,0);$('pos').textContent='';$('road').textContent='Location is off';$('dir').textContent='Allow it for this site, then tap Use my GPS';$('note').textContent='On iPhone: Settings, Privacy & Security, Location Services, Safari Websites. Then reload this page.'},{enableHighAccuracy:true,maximumAge:0});
+  const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});wake();if(!awake){awake=true;for(const n of ['visibilitychange','click'])document.addEventListener(n,()=>{if(!document.hidden&&watch!=null)wake()})}
 };
-fetch('roads.json').then(r=>r.json()).then(d=>{eng=new RoadEngine(d);pick(0);requestAnimationFrame(tick)}).catch(()=>{$('road').textContent='Road data did not load';$('dir').textContent='Reload the page to try again.'});
+fetch('roads.json').then(r=>r.json()).then(d=>{eng=new RoadEngine(d);if(hosted)pick(0);else $('gps').onclick();requestAnimationFrame(tick)}).catch(()=>{$('road').textContent='Road data did not load';$('dir').textContent='Reload the page to try again.'});
 }
 </script>
 </body></html>

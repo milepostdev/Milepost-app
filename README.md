@@ -10,7 +10,7 @@ Shows the highway, milepost, next cross street, posted speed limit and your spee
 1. Put this folder in a public GitHub repository with `main` as the branch.
 2. In the repository, open Settings, Pages, and set Source to GitHub Actions.
 3. Open Actions, Web version, Run workflow. The page address appears when it finishes.
-4. Open that address in Safari, tap Use my GPS, and allow location.
+4. Open that address in Safari, and allow location when it asks.
 
 ## iPhone and CarPlay version ($99 a year to Apple)
 No Mac needed. GitHub's Macs do the build.
