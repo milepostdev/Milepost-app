@@ -1,0 +1,4 @@
+[
+ {"roads": ["CR EE", "Cottonwood Ave"], "county": "Otero", "from": [-103.74768, 38.04057], "to": [-103.72018, 38.04058], "limit": 35, "note": "CR 18 to CO 71, posted sign, added 12/27/2026"},
+ {"roads": ["CR 18"], "county": "Otero", "from": [-103.7478, 38.04057], "to": [-103.74758, 38.06426], "limit": 45, "note": "Cottonwood Ave to US 50, posted sign, added 12/27/2026"}
+]

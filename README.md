@@ -33,6 +33,7 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 - Mileposts are the state's reference points. A green sign can sit a little off.
 - Addresses: the web version looks them up once per stop through OpenStreetMap (numbers can be estimates), or ArcGIS with your own key. OpenStreetMap allows this only for an app with very few users, so use a key for a bigger group. The iPhone app uses Apple. Confirm before relying on one.
 - Address keys are typed in on the phone and stay on it. Never put one in this repository.
+- Wrong or missing local limit? Add it to `tools/limit_fixes.json` with the two end points. Those win over the map data.
 - Data: Colorado Department of Transportation open data, with county road names checked against the US Census, retrieved 12/26/2026. Speed limits on county roads and city streets come from © [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (Open Database License) and most streets have none listed. When stopped on one of those, the sign shows the nearest listed limit with that road's name under it. Limits may lag behind posted signs. Go by the sign.
 
 ## Disclaimer

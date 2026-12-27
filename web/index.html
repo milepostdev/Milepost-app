@@ -13,7 +13,7 @@ main{min-height:100%;max-width:1100px;margin:auto;display:grid;gap:18px;align-co
 h1,p,h2{margin:0}
 .sign{color:#fff;background:var(--sign);border-radius:14px;padding:18px 20px 14px;box-shadow:inset 0 0 0 4px var(--sign),inset 0 0 0 6px #fff;display:flex;flex-wrap:wrap;gap:4px 24px;justify-content:space-between;align-items:end}
 .sign h1{font-size:clamp(30px,8vw,48px);line-height:1.05;font-weight:900}
-#dir{font-size:19px}
+#way{font-size:22px;font-weight:900}
 #mp{font-size:clamp(68px,22vw,124px);font-weight:900;line-height:.95;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 #mp small{display:block;font-size:19px;line-height:1.2;font-weight:700;letter-spacing:0}
 #mp:empty{display:none}
@@ -54,7 +54,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <div id="hello" role="status" hidden></div>
 <main>
 <p id="awake" hidden></p>
-<section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir">&nbsp;</p></div><p id="mp"></p></section>
+<section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir"><b id="way"></b><span id="cty">&nbsp;</span></p></div><p id="mp"></p></section>
 <section class="mid">
 <div class="next"><p id="nlab">Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="addr"></p><p id="pos">&nbsp;</p></div>
 <div class="low"><div><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><p id="limr"></p></div><div class="spd" id="spd"><p id="mph">0</p><p>mph</p></div></div>
@@ -79,7 +79,7 @@ const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);const nl=!f&&here?eng.near(here[0],here[1],mph):null;$('lim').textContent=f?.limit??nl?.v??'--';$('limr').textContent=f?.limitRoad||nl?.road||'';
-  $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';$('dir').textContent=f?[f.heading,f.county+' County'].filter(Boolean).join(', '):eng?.word||(idx?'Covers roads in Colorado':'Loading');
+  $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';const way=f?f.heading:eng?.word||'';$('way').textContent=way;$('cty').textContent=f?(way?', ':'')+f.county+' County':way?'':idx?'Covers roads in Colorado':'Loading';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
   const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
   strip(f);

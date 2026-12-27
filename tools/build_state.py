@@ -265,6 +265,25 @@ for i in range(H,len(lines)):
         if (x1-x0+1)*2*e<.05 and g.length>.1: continue          # a scrap at a corner, not this road
         m0,m1=(float(np.interp(z,cu,mm)) for z in(t[x0]-e,t[x1]+e));l['s'].append([round(m0,3),round(m1,3),v]);has+=m1-m0;lm[v]+=round(m1-m0,1)
 print('local miles',round(roads),'with a limit',round(has),dict(lm))
+# posted signs reported by people who drive the road win over everything above
+for z in json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'limit_fixes.json'))):
+    A,B=(shapely.Point(v[0]*K39,v[1]*KY) for v in(z['from'],z['to']));S=LineString([A,B]);tot_=0
+    for i in range(H,len(lines)):
+        l=lines[i]
+        if l['n'] not in z['roads'] or l['c']!=z['county'] or geo[i].distance(S)>.05: continue
+        g=geo[i];u,v=sorted((g.project(A),g.project(B)))
+        if v-u<.03 or g.interpolate((u+v)/2).distance(S)>.05: continue
+        cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(shapely.get_coordinates(g),axis=0).T))]);a,b=(round(float(np.interp(q,cu,[y[2] for y in l['p']])),3) for q in(u,v))
+        old=l['s'];l['s']=[]
+        for x,y,w in old:
+            if x<a: l['s'].append([x,min(y,a),w])
+            if y>b: l['s'].append([max(x,b),y,w])
+        l['s']=sorted(l['s']+[[a,b,z['limit']]]);tot_+=b-a;print('  fixed',l['n'],a,b,z['limit'])
+    assert tot_>.05,('no road matched',z)
+for l in lines[H:]:      # carry a limit through to the very end of the road, so it does not blink where two roads join
+    L=l['p'][-1][2]
+    if l['s'] and l['s'][-1][1]>L-.03: l['s'][-1][1]=round(L+.01,3)
+    if l['s'] and l['s'][0][0]<.03: l['s'][0][0]=0
 # ---- crossings
 TOL=.02;tr=STRtree(geo);A,B=tr.query(geo,predicate='dwithin',distance=TOL)
 names=np.array([l['n'] for l in lines]);ok=(A!=B)&(names[A]!=names[B]);A,B=A[ok],B[ok];print('pairs',len(A))

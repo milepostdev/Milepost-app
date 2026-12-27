@@ -50,9 +50,9 @@ struct DriveView: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(f.title).font(.system(size: f.aka.isEmpty ? 40 : 30, weight: .heavy)).lineLimit(2).minimumScaleFactor(0.6)
             HStack(spacing: 12) {
-                if !f.heading.isEmpty { Text(f.heading) }
+                if !f.heading.isEmpty { Text(f.heading).font(.system(size: 25, weight: .heavy)) }
                 Text("\(f.county) County").opacity(0.8)
-            }.font(.system(size: 22))
+            }.font(.title3)
             if let mp = f.milepost {
                 Text("Mile").font(.title3.bold()).padding(.top, 6)
                 Text(String(format: "%.2f", (mp * 100).rounded(.down) / 100)).font(.system(size: 88, weight: .heavy))
