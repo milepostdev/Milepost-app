@@ -82,7 +82,7 @@ struct DriveCard: View {
             Spacer(minLength: 0)
             place.font(.system(size: 16, weight: .heavy))
             HStack(spacing: 8) {
-                Text("\(state.mph) mph")
+                Text("\(state.mph) mph").foregroundStyle(overColor(state.mph, limit: state.fix?.limit) ?? .white)
                 if let l = state.fix?.limit { Text("Limit \(l)") }
             }.font(.system(size: 13, weight: .bold)).monospacedDigit()
         }
@@ -97,7 +97,7 @@ struct DriveCard: View {
             }
             Spacer()
             VStack(spacing: 0) {
-                Text("\(state.mph)").font(.system(size: 34, weight: .heavy)).monospacedDigit()
+                Text("\(state.mph)").foregroundStyle(overColor(state.mph, limit: state.fix?.limit) ?? .white).font(.system(size: 34, weight: .heavy)).monospacedDigit()
                 Text("mph").font(.caption)
             }
             LimitSign(limit: state.fix?.limit, size: 60)

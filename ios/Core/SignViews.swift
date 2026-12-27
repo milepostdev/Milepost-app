@@ -5,6 +5,12 @@ extension Color {
     static let guide = Color(red: 0, green: 0.42, blue: 0.31)      // highway guide sign green
 }
 
+/// Amber from 3 over the limit, red from 10 over.
+func overColor(_ mph: Int, limit: Int?) -> Color? {
+    guard let limit else { return nil }
+    return mph - limit >= 10 ? Color(red: 0.81, green: 0.09, blue: 0.09) : mph - limit >= 3 ? Color(red: 1, green: 0.69, blue: 0) : nil
+}
+
 struct LimitSign: View {
     var limit: Int?
     var size: CGFloat = 64
