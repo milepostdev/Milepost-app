@@ -74,16 +74,18 @@ public final class RoadEngine {
         }
     }
 
-    /// One area of local roads: [id, name, county, [x, y, dx, dy...] in 1e-5 degrees, [mile * 1000, name...]].
+    /// One area of local roads: [id, name, county, [x, y, dx, dy...] in 1e-5 degrees, [mile * 1000, name...],
+    /// [from * 1000, to * 1000, limit...]].
     public func addArea(json: Data) throws {
         struct Area: Decodable {
             var names: [String], lines: [Road]
             struct Road: Decodable {
-                var id: Int, name: Int, county: Int, shape: [Int], cross: [Int]
+                var id: Int, name: Int, county: Int, shape: [Int], cross: [Int], limits: [Int]
                 init(from decoder: Decoder) throws {
                     var c = try decoder.unkeyedContainer()
                     id = try c.decode(Int.self); name = try c.decode(Int.self); county = try c.decode(Int.self)
                     shape = try c.decode([Int].self); cross = try c.decode([Int].self)
+                    limits = c.isAtEnd ? [] : try c.decode([Int].self)
                 }
             }
         }
@@ -100,7 +102,10 @@ public final class RoadEngine {
             }
             var cross: [(m: Double, name: String)] = []
             for i in stride(from: 0, to: r.cross.count - 1, by: 2) { cross.append((Double(r.cross[i]) / 1000, area.names[r.cross[i + 1]])) }
-            add(Line(name: area.names[r.name], highway: false, county: area.names[r.county], pts: pts, cross: cross, limits: [], counties: []))
+            var limits: [[Double]] = []
+            for i in stride(from: 0, to: r.limits.count - 2, by: 3) { limits.append([Double(r.limits[i]) / 1000, Double(r.limits[i + 1]) / 1000, Double(r.limits[i + 2])]) }
+            add(Line(name: area.names[r.name], highway: false, county: area.names[r.county], pts: pts, cross: cross, limits: limits, counties: []))
+            nearAt = nil
         }
     }
     static func cellOf(_ p: [Double]) -> (Int, Int) {
@@ -175,14 +180,14 @@ public final class RoadEngine {
     public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil; nearAt = nil }
 
     /// At 10 mph or less on a road with no listed limit: the road just driven if it is within a quarter mile,
-    /// otherwise the closest highway within two miles. Always says which road the limit belongs to.
+    /// otherwise the closest road with a listed limit within two miles. Always says which road the limit belongs to.
     public func nearLimit(lat: Double, lon: Double, mph: Double) -> PostedLimit? {
         guard mph <= 10 else { return nil }
         let kx = Self.kx(lat), ky = Self.ky
         if let k = lastLimit, hypot((lon - k.lon) * kx, (lat - k.lat) * ky) < 0.25 { return k.hit }
         if let c = nearAt, hypot((lon - c.lon) * kx, (lat - c.lat) * ky) < 0.02 { return c.hit }
         var best = 2.0, hit: PostedLimit?
-        for l in lines where l.highway {
+        for l in lines where !l.limits.isEmpty {
             for i in 0..<max(0, l.pts.count - 1) {
                 let a = l.pts[i], b = l.pts[i + 1]
                 if min(a[1], b[1]) - lat > 0.03 || lat - max(a[1], b[1]) > 0.03 { continue }

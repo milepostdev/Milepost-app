@@ -240,6 +240,31 @@ def street(j,m):
         if a-.02<=m<=b+.02:
             z=t.split(' / ')[-1]
             if not re.match(r'(US |CO |I-)\d',z): return z
+# ---- limits on local roads, from OpenStreetMap ways that run along them (freeways and trunk highways left out, they have the state's)
+ov=[];og=[]
+for n,v,k,p in R('limits'):
+    if k not in('motorway','trunk') and len(p)>1: ov.append(v);og.append(LineString([(a*K39,b*KY) for a,b in p]))
+ot=STRtree(og);STP=.03;lm=C.Counter();has=0;roads=0
+for i in range(H,len(lines)):
+    l=lines[i];g=geo[i];l['s']=[];roads+=g.length
+    if not g.length: continue
+    k=max(2,int(g.length/STP));t=(np.arange(k)+.5)*g.length/k;P=shapely.line_interpolate_point(g,t)
+    a,b=ot.query(P,predicate='dwithin',distance=.012);hit={}
+    for x,j in zip(a,b):
+        c=og[j];u=c.project(P[x]);v=c.interpolate(min(c.length,u+.01));w=c.interpolate(max(0,u-.01));p2=g.interpolate(min(g.length,t[x]+.01));p1=g.interpolate(max(0,t[x]-.01))
+        D=(p2.x-p1.x,p2.y-p1.y);E=(v.x-w.x,v.y-w.y);den=math.hypot(*D)*math.hypot(*E)
+        if den and abs(D[0]*E[0]+D[1]*E[1])/den>.9:
+            q=c.distance(P[x])
+            if x not in hit or q<hit[x][0]: hit[x]=(q,ov[j])
+    cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(shapely.get_coordinates(g),axis=0).T))]);mm=[v[2] for v in l['p']];e=g.length/k/2;o=[]
+    for x in sorted(hit):
+        v=hit[x][1]
+        if o and o[-1][2]==v and x-o[-1][1]<=5: o[-1][1]=x
+        else: o.append([x,x,v])
+    for x0,x1,v in o:
+        if (x1-x0+1)*2*e<.05 and g.length>.1: continue          # a scrap at a corner, not this road
+        m0,m1=(float(np.interp(z,cu,mm)) for z in(t[x0]-e,t[x1]+e));l['s'].append([round(m0,3),round(m1,3),v]);has+=m1-m0;lm[v]+=round(m1-m0,1)
+print('local miles',round(roads),'with a limit',round(has),dict(lm))
 # ---- crossings
 TOL=.02;tr=STRtree(geo);A,B=tr.query(geo,predicate='dwithin',distance=TOL)
 names=np.array([l['n'] for l in lines]);ok=(A!=B)&(names[A]!=names[B]);A,B=A[ok],B[ok];print('pairs',len(A))
@@ -274,7 +299,7 @@ for i,l in enumerate(lines):
 # ---- write
 shutil.rmtree(out,ignore_errors=True);os.makedirs(out+'/t')
 J=lambda o,f:open(f'{out}/{f}','w').write(json.dumps(o,separators=(',',':'),ensure_ascii=False))
-J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],a=l['a'],x=l['x']) for l in lines[:H]]),'highways.json')
+J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026. Local road speed limits from OpenStreetMap contributors, Open Database License, retrieved 12/27/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],a=l['a'],x=l['x']) for l in lines[:H]]),'highways.json')
 T=C.defaultdict(list)
 for i in range(H,len(lines)):
     s=set()
@@ -290,7 +315,7 @@ for (x,y),ii in T.items():
         for a,b in zip(q,q[1:]): f+=[b[0]-a[0],b[1]-a[1]]
         z=[]
         for m,n in l['x']: z+=[round(m*1000),nid(n)]
-        L.append([i,nid(l['n']),nid(l['c']),f,z])
+        L.append([i,nid(l['n']),nid(l['c']),f,z,[y for a,b,v in l['s'] for y in(round(a*1000),round(b*1000),v)]])
     J(dict(names=list(N),lines=L),f't/{x}_{y}.json');idx[f'{x}_{y}']=round(os.path.getsize(f'{out}/t/{x}_{y}.json')/1000)+1
 import hashlib
 h=hashlib.md5(open(out+'/highways.json','rb').read())

@@ -13,14 +13,16 @@ class RoadEngine{
       for(let x=Math.min(a[0],b[0]);x<=Math.max(a[0],b[0]);x++)for(let y=Math.min(a[1],b[1]);y<=Math.max(a[1],b[1]);y++){
         const k=x*1000003+y;if(!this.grid.has(k))this.grid.set(k,[]);this.grid.get(k).push([li,i]);}}
   }
-  // One area of local roads: [id, name, county, [x,y,dx,dy...] in 1e-5 degrees, [mile*1000, name...]]
+  // One area of local roads: [id, name, county, [x,y,dx,dy...] in 1e-5 degrees, [mile*1000, name...], [from*1000, to*1000, limit...]]
   addArea(t){
-    for(const [id,n,c,f,z] of t.lines){
+    for(const [id,n,c,f,z,q=[]] of t.lines){
       if(this.ids.has(id))continue;this.ids.add(id);
       let X=f[0],Y=f[1],m=0;const kx=RoadEngine.kx(Y/1e5),p=[[X/1e5,Y/1e5,0]],x=[];
       for(let i=2;i<f.length;i+=2){X+=f[i];Y+=f[i+1];const a=f[i]/1e5*kx,b=f[i+1]/1e5*RoadEngine.ky;m+=Math.sqrt(a*a+b*b);p.push([X/1e5,Y/1e5,m])}
       for(let i=0;i<z.length;i+=2)x.push([z[i]/1000,t.names[z[i+1]]]);
-      this.add({n:t.names[n],k:'l',c:t.names[c],p,x});
+      const s=[];for(let i=0;i<q.length;i+=3)s.push([q[i]/1000,q[i+1]/1000,q[i+2]]);
+      this.add({n:t.names[n],k:'l',c:t.names[c],p,x,s});
+      this.nearAt=null;
     }
   }
   cellOf(p){return[Math.floor(p[0]*RoadEngine.kc/RoadEngine.cell),Math.floor(p[1]*RoadEngine.ky/RoadEngine.cell)]}
@@ -62,7 +64,7 @@ class RoadEngine{
     return f;
   }
   // At 10 mph or less on a road with no listed limit: the road just driven if it is within a quarter mile,
-  // otherwise the closest highway within two miles. Always says which road the limit belongs to.
+  // otherwise the closest road with a listed limit within two miles. Always says which road the limit belongs to.
   near(lat,lon,mph){
     if(mph>10)return null;
     const kx=RoadEngine.kx(lat),ky=RoadEngine.ky,k=this.limit;
@@ -70,7 +72,7 @@ class RoadEngine{
     const c=this.nearAt;if(c&&Math.hypot((lon-c.lon)*kx,(lat-c.lat)*ky)<.02)return c.hit;
     let best=2,hit=null;
     for(const l of this.lines){
-      if(l.k!=='h')continue;
+      if(!l.s?.length)continue;
       for(let i=0;i<l.p.length-1;i++){
         const a=l.p[i],b=l.p[i+1];
         if(Math.min(a[1],b[1])-lat>.03||lat-Math.max(a[1],b[1])>.03||Math.min(a[0],b[0])-lon>.04||lon-Math.max(a[0],b[0])>.04)continue;

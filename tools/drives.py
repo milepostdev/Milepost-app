@@ -4,7 +4,7 @@ random.seed(7);kx=lambda la:math.cos(math.radians(la))*69.172;ky=68.99
 H=json.load(open('web/data/highways.json'))['lines'];Q={}
 for f in sorted(glob.glob('web/data/t/*.json')):
     t=json.load(open(f))
-    for i,n,c,s,z in t['lines']:
+    for i,n,c,s,z,*_ in t['lines']:
         if i in Q: continue
         x,y=s[0],s[1];m=0;p=[[x/1e5,y/1e5,0]];k=kx(y/1e5)
         for a,b in zip(s[2::2],s[3::2]): x+=a;y+=b;m+=math.hypot(a/1e5*k,b/1e5*ky);p.append([x/1e5,y/1e5,m])
