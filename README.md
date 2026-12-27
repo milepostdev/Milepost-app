@@ -39,3 +39,6 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 
 ## Disclaimer
 Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, guardrails, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.
+
+## iPhone version: paused 12/27/2026
+The website is the version in use. The iPhone and CarPlay code in `ios/` matched the website and passed its build on this date (commit b43a12a). Nothing in it runs or costs anything while paused. To pick it back up, bring over changes made to `web/engine.js` and `web/index.html` since that commit, then check the two against each other with the scripts in `tools/`.
