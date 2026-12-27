@@ -16,6 +16,8 @@ struct DriveView: View {
                 Button(drive.running ? "End drive" : "Start drive") { drive.running ? drive.stop() : drive.start() }
                     .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 60)
                     .foregroundStyle(.white).background(drive.running ? Color(white: 0.3) : .guide, in: .rect(cornerRadius: 14))
+                Text("Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
             .foregroundStyle(.primary).padding(20) }
         }

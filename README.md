@@ -34,3 +34,6 @@ Open the app and tap Start drive before you pull out. Apple ends a Live Activity
 - Addresses: the web version looks them up once per stop through OpenStreetMap (numbers can be estimates), or ArcGIS with your own key. OpenStreetMap allows this only for an app with very few users, so use a key for a bigger group. The iPhone app uses Apple. Confirm before relying on one.
 - Address keys are typed in on the phone and stay on it. Never put one in this repository.
 - Data: Colorado Department of Transportation open data, with county road names checked against the US Census, retrieved 12/26/2026. Limits may lag behind posted signs. Go by the sign.
+
+## Disclaimer
+Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.
