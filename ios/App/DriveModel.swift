@@ -22,7 +22,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var mineNote = ""
     var changesLeft = RailList.cap
     /// Adding a guardrail: where it starts, which side, where it ends.
-    struct Adding { var line: Int, sign: Double, start: Double, from: CLLocationCoordinate2D, side = "", end: Double?, to: CLLocationCoordinate2D? }
+    struct Adding { var line: Int, sign: Double, start: Double, from: CLLocationCoordinate2D, side = "", end: Double? = nil, to: CLLocationCoordinate2D? = nil }
     var adding: Adding?
     @ObservationIgnored private let list = RailList()
     var undo: String?
