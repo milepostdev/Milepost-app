@@ -85,7 +85,7 @@ const $=id=>document.getElementById(id),E=RoadEngine,hosted=/claude/.test(locati
 const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1],['US 287 north into Lamar','US 287',60,77.5,1],['I-70 east, Burlington','I-70',430,445,1]];
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
 $('gps').hidden=$('keys').hidden=hosted;
-const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Highway limits come from the state. Guardrails are on state highways only, from a state survey done in 2017, so some have changed. Guardrail changes share the guardrail and a random code for this phone, never your name. Local street limits come from \u00a9 OpenStreetMap contributors and many streets have none listed. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
+const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Highway limits come from the state. Guardrails on state highways come from a state survey done in 2017, so some have changed. Side roads show only the ones people add. Guardrail changes share the guardrail and a random code for this phone, never your name. Local street limits come from \u00a9 OpenStreetMap contributors and many streets have none listed. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   shown=[f,mph];
@@ -97,7 +97,8 @@ function show(f,mph){
 }
 // Guardrail: the run beside you or the next one, and a button to take out one that is not there. Taken out on this phone only.
 const KINDS={w:'steel',c:'concrete',k:'cable',b:'bridge rail',o:'type not listed'},SIDE={R:'right',L:'left'};
-// Shared corrections. Each phone gets a random id, so two different phones have to agree before anyone else sees a change.
+// Shared corrections. Each phone gets a random id. On state highways two different phones have to agree before anyone else sees a change.
+// On every other road one phone is enough. Those are the added guardrails with a heading after @ in the road name.
 // marks: rail id -> phone id -> {k: 'g' not there or 'h' there, t, x words}. adds: guardrails people added.
 // send holds this phone's changes until they are delivered. With no address in shared.json, changes stay on this phone.
 const CAP=10,WAIT=8000,DAY=864e5;
@@ -108,7 +109,9 @@ for(const k of['gone','goneAll','goneSend']){for(const [id,v] of Object.entries(
 const votes=id=>{const v={...marks[id]};if(id in send.m){if(send.m[id])v[me]=send.m[id];else delete v[me]}return v};
 function verdict(id){
   const v=votes(id),e=Object.entries(v),lastH=Math.max(0,...e.filter(x=>x[1].k==='h').map(x=>x[1].t)),no=e.filter(x=>x[1].k==='g'&&x[1].t>lastH).map(x=>x[0]),yes=e.filter(x=>x[1].k==='h').map(x=>x[0]);
-  const gone=no.length>1||no.includes(me),added=id in allAdds();
+  const a=allAdds()[id],added=!!a,side=added&&a.n.includes('@');
+  if(side)return{no:no.length,yes:yes.length,mine:v[me],gone:no.length>0&&yes.length>0,drop:!yes.length,maybe:false,side};
+  const gone=no.length>1||no.includes(me);
   return{no:no.length,yes:yes.length,mine:v[me],gone,drop:added&&yes.length<2&&(no.length>0||!yes.length),maybe:added&&yes.length<2&&!yes.includes(me)};
 }
 const allAdds=()=>({...adds,...send.a}),left=()=>CAP-(used=used.filter(t=>Date.now()-t<DAY)).length;
@@ -118,14 +121,15 @@ function apply(){
   const gone=new Set(),maybe=new Set(),extra={},A=allAdds(),mine=[];
   for(const id of new Set([...Object.keys(marks),...Object.keys(send.m),...Object.keys(A)])){
     const v=verdict(id),a=A[id];
-    if(a&&!v.drop){const j=eng.lineFor(a.n,(a.a+a.b)/2,a.la,a.lo);if(j>=0)(extra[j]||=[]).push([a.a,a.b,a.u,a.d,a.k,id])}
+    if(a&&!v.drop&&v.side){const s=eng.placeSide(a);if(s)(extra[s[0]]||=[]).push([s[1],s[2],s[3],s[4],a.k,id])}
+    else if(a&&!v.drop){const j=eng.lineFor(a.n,(a.a+a.b)/2,a.la,a.lo);if(j>=0)(extra[j]||=[]).push([a.a,a.b,a.u,a.d,a.k,id])}
     if(v.gone)gone.add(id);else if(v.maybe)maybe.add(id);
     if(v.mine)mine.push([id,v]);
   }
   eng.gone=gone;eng.maybe=maybe;eng.extra=extra;
   mine.sort((a,b)=>b[1].mine.t-a[1].mine.t);const wait=Object.keys(send.m).length+Object.keys(send.a).length;
-  $('gn').textContent='Guardrail changes you made: '+mine.length+'. '+(DB?'A change shows for everyone once a second phone agrees.'+(wait?' '+wait+' waiting to send.':''):'They stay on this phone until the shared list is set up.');
-  $('gl').replaceChildren(...mine.slice(0,30).map(([id,v])=>{const d=document.createElement('p'),t=document.createElement('span'),e=document.createElement('button'),n=v.mine.k==='g'?v.no:v.yes;t.textContent=(v.mine.k==='g'?'Not there: ':'There: ')+v.mine.x+(n>1?' (confirmed)':' (needs a second phone)');e.type='button';e.textContent='Take back';e.onclick=()=>mark(id,null);d.append(t,e);return d}));
+  $('gn').textContent='Guardrail changes you made: '+mine.length+'. '+(DB?'Side roads change for everyone right away. State highways need a second phone to agree.'+(wait?' '+wait+' waiting to send.':''):'They stay on this phone until the shared list is set up.');
+  $('gl').replaceChildren(...mine.slice(0,30).map(([id,v])=>{const d=document.createElement('p'),t=document.createElement('span'),e=document.createElement('button'),n=v.mine.k==='g'?v.no:v.yes;t.textContent=(v.mine.k==='g'?'Not there: ':'There: ')+v.mine.x+(v.side?' (shared)':n>1?' (confirmed)':' (needs a second phone)');e.type='button';e.textContent='Take back';e.onclick=()=>mark(id,null);d.append(t,e);return d}));
   redraw();
 }
 function mark(id,k,x){
@@ -150,15 +154,15 @@ async function sync(){
 addEventListener('online',()=>sync());setInterval(()=>sync(),3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
 fetch('shared.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{DB=d.db||'';apply();sync()}).catch(()=>{});
 const did=id=>{clearTimeout(undo?.k);undo={id,t:Date.now(),k:setTimeout(()=>{undo=null;redraw()},WAIT)}};
-const words=(f,a,b,side)=>f.road+', mile '+a.toFixed(2)+' to '+b.toFixed(2)+', '+SIDE[side]+' side going '+(f.heading||'').toLowerCase();
+const words=(f,a,b,side)=>f.road+(f.isHighway?', mile '+a.toFixed(2)+' to '+b.toFixed(2):f.ahead[0]?', near '+f.ahead[0].name.slice(0,40):'')+', '+SIDE[side]+' side going '+(f.heading||'').toLowerCase();
 function rail(f){
-  const r=f?.rail,box=$('rail'),ok=left()>0;box.hidden=$('ra').hidden=!r;if(!r){rkey=qkey='';flow=null;return}
+  const r=f?.rail,box=$('rail'),ok=left()>0;box.hidden=$('ra').hidden=!r;if(r&&!r.items.length&&!r.past.length&&!f.isHighway&&!undo)box.hidden=true;if(!r){rkey=qkey='';flow=null;return}
   const n=r.items[0],now=n&&r.miles===0&&n.side!=='?',old=!now&&r.past.length>0,t=(now?r.items:r.past).slice().sort((a,b)=>a.side<b.side?-1:1);box.className=now?'now':'';
   const btn=(label,go)=>{const e=document.createElement('button');e.type='button';e.textContent=label;e.onclick=go;return e},find=id=>[...(eng.rails[eng.last]||[]),...(eng.extra[eng.last]||[])].find(x=>x[5]===id);
   const say=(i,k)=>{const q=find(i.id);if(!q)return;did(i.id);mark(i.id,k,words(f,q[0],q[1],i.side))};
   $('rt').textContent=!n?'No guardrail listed ahead':n.side==='?'?'Nearest guardrail':r.items.length>1?'Guardrail on both sides':'Guardrail on '+SIDE[n.side];
   $('rd').textContent=!n?'':now?'Beside you now':E.distance(r.miles);
-  const doubt=r.items.some(i=>{const v=verdict(i.id);return v.no===1&&!v.gone}),wait=r.items.some(i=>{const v=verdict(i.id);return i.id in allAdds()&&v.yes<2});
+  const doubt=r.items.some(i=>{const v=verdict(i.id);return v.no===1&&!v.gone}),wait=r.items.some(i=>{const v=verdict(i.id);return i.id in allAdds()&&v.yes<2&&!v.side});
   $('rk').textContent=!n?'':[...new Set(r.items.flatMap(i=>[...i.kinds]))].map(k=>KINDS[k]).join(' and ')+', '+Math.max(10,Math.round(Math.max(...r.items.map(i=>i.feet))/10)*10)+' ft long'+(doubt?'. One person says it is not there':'')+(wait?'. You added this, waiting for a second phone':'');
   const key=undo?'u'+undo.t:ok?t.map(i=>i.id).join()+old:'';
   if(key!==rkey){rkey=key;const cap=x=>x[0].toUpperCase()+x.slice(1);
@@ -166,7 +170,7 @@ function rail(f){
   // Second line: someone else's change to confirm, or adding a guardrail.
   const q=r.ask,here=q&&q.from<=.03;let text='',b=[];
   if(flow&&(flow.line!==eng.last||flow.sign!==eng.sign||Math.abs(eng.m-flow.m)>1))flow=null;
-  const add=()=>{const a=Math.min(flow.m,flow.end),z=Math.max(flow.m,flow.end),pad=Math.max(0,.01-(z-a)/2),[u,d]=eng.sides(flow.side,(a+z)/2),id='A'+Date.now().toString(36)+me.slice(0,4),rec={n:f.road,a:+(a-pad).toFixed(3),b:+(z+pad).toFixed(3),u,d,k:flow.kind,la:+flow.la.toFixed(5),lo:+flow.lo.toFixed(5),t:Date.now()};
+  const add=()=>{const a=Math.min(flow.m,flow.end),z=Math.max(flow.m,flow.end),pad=Math.max(0,.01-(z-a)/2),[u,d]=eng.sides(flow.side,(a+z)/2),id='A'+Date.now().toString(36)+me.slice(0,4),rec={n:f.isHighway?f.road:f.road.slice(0,34)+'@'+Math.round(eng.rise(eng.last,(a+z)/2)),a:+(a-pad).toFixed(3),b:+(z+pad).toFixed(3),u,d,k:flow.kind,la:+flow.la.toFixed(5),lo:+flow.lo.toFixed(5),t:Date.now()};
     send.a[id]=rec;const x=words(f,rec.a,rec.b,flow.side);flow=null;did(id);mark(id,'h',x)};
   const cancel=btn('Cancel',()=>{flow=null;redraw()});
   if(flow){
@@ -321,7 +325,7 @@ async function area(la,lo){
   if(!want.length)return;
   loading=true;want.sort((a,b)=>a[0]-b[0]);let kb=0;
   const list=want.filter(([d,k])=>(kb+=idx.t[k])<1500||d<1.6).map(w=>w[1]);
-  try{for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(async k=>{eng.addArea(await grab(`t/${k}.json`));got.add(k)}))}
+  try{for(let i=0;i<list.length;i+=4)await Promise.all(list.slice(i,i+4).map(async k=>{eng.addArea(await grab(`t/${k}.json`));got.add(k)}));if(Object.keys(allAdds()).length)apply()}
   catch{retry=Date.now()+15000}finally{loading=false}
 }
 $('gps').onclick=async()=>{

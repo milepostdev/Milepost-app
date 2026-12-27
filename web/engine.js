@@ -96,7 +96,8 @@ class RoadEngine{
   // Guardrail on a highway: the run you are beside or the next one ahead, the one just passed, and those close enough to draw.
   // rails: one list per highway line of [from, to, side going up the miles, side going down, types, id].
   railAt(){
-    const all=this.rails[this.last],m=this.m,s=this.sign;if(!all)return null;
+    if(!this.rails.length||this.last<0)return null;
+    const all=this.rails[this.last]||[],m=this.m,s=this.sign;       // side roads have only what people add
     const list=[],near=[];let past=null;
     for(const r of all.concat(this.extra[this.last]||[])){
       const side=s?r[s>0?2:3]:'?';if(!side)continue;
@@ -116,6 +117,26 @@ class RoadEngine{
   sides(side,m=this.m){
     const split=(this.divided[this.last]||[]).some(z=>m>=z[0]&&m<=z[1]),o=split?'':side==='L'?'R':'L';
     return this.sign>0?[side,o]:[o,side];
+  }
+  // Compass heading of the road where its miles rise.
+  rise(j,m){
+    const p=this.lines[j].p;let i=p.findIndex(q=>q[2]>m);if(i<1)i=i<0?p.length-1:1;
+    return(Math.atan2((p[i][0]-p[i-1][0])*RoadEngine.kx(p[i][1]),(p[i][1]-p[i-1][1])*RoadEngine.ky)*180/Math.PI+360)%360;
+  }
+  // Side roads have no mileposts, so an added guardrail is placed by where it is on the map, its length, and the heading its sides were
+  // named for (kept in the road name after @). That holds even if road data is rebuilt and the line runs the other way.
+  placeSide(a){
+    const [n,h]=a.n.split('@'),kx=RoadEngine.kx(a.la),ky=RoadEngine.ky;let best=.15,at=-1,m=0;
+    for(let j=this.rails.length;j<this.lines.length;j++){
+      const l=this.lines[j];if(l.n!==n&&l.n.slice(0,34)!==n)continue;
+      for(let i=1;i<l.p.length;i++){
+        const p=l.p[i-1],q=l.p[i],ax=(p[0]-a.lo)*kx,ay=(p[1]-a.la)*ky,dx=(q[0]-p[0])*kx,dy=(q[1]-p[1])*ky,L=dx*dx+dy*dy;if(!L)continue;
+        const t=Math.max(0,Math.min(1,-(ax*dx+ay*dy)/L)),d=Math.hypot(ax+t*dx,ay+t*dy);if(d<best){best=d;at=j;m=p[2]+t*(q[2]-p[2])}
+      }
+    }
+    if(at<0)return null;
+    const half=(a.b-a.a)/2,same=Math.cos((this.rise(at,m)-h)*Math.PI/180)>=0;
+    return[at,m-half,m+half,same?a.u:a.d,same?a.d:a.u];
   }
   // The highway line an added guardrail belongs to: same name, covers that mile, and closest to where it was marked.
   lineFor(n,m,la,lo){
