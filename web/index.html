@@ -72,6 +72,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <p id="gn"></p><div class="ctl"><button type="button" id="gsend">Send removed list</button><button type="button" id="gback">Put all back</button></div></section>
 <p id="note"></p>
 <footer><p><strong>Not an official source.</strong> Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, guardrails, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.</p></footer>
+<button class="main" id="fresh">Refresh</button>
 </main>
 <script src="engine.js"></script>
 <script>
@@ -107,6 +108,9 @@ function rail(f){
     gone[i.id]=f.road+', mile '+q[0].toFixed(2)+' to '+q[1].toFixed(2)+(SIDE[i.side]?', '+SIDE[i.side]+' side going '+(f.heading||'').toLowerCase():'')+', '+i.id;
     clearTimeout(undo?.k);undo={id:i.id,t:Date.now(),k:setTimeout(()=>{undo=null;if(shown)show(...shown)},8000)};saveGone()}))));
 }
+// Refresh gets the newest version, not the phone's saved copy.
+if(/[?&]r=/.test(location.search))try{history.replaceState(null,'',location.pathname)}catch{}
+$('fresh').onclick=()=>{$('fresh').textContent='Refreshing';const u=location.pathname;if(hosted)location.reload();else location.replace(u+'?r='+Date.now())};
 $('gback').onclick=()=>{gone={};saveGone()};
 $('gsend').onclick=async()=>{const text='Milepost guardrails not there:\n'+Object.values(gone).join('\n');try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$('gn').textContent='List copied. Paste it into a message.'}}catch{}};
 // Phones leave speed out of a reading when parked, and now and then while driving. Work it out from distance covered,
