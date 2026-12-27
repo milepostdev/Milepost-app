@@ -1,0 +1,35 @@
+name: iPhone app
+on: [push, workflow_dispatch]
+env:
+  BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.example.milepost' }}
+  TEAM_ID: ${{ vars.TEAM_ID }}
+  BUILD_NUMBER: ${{ github.run_number }}
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && cd ios && xcodegen
+      - name: Build and test on a simulator
+        run: |
+          cd ios
+          ID=$(xcrun simctl list devices available -j | python3 -c "import json,sys; print(next(d['udid'] for r,v in json.load(sys.stdin)['devices'].items() if 'iOS' in r for d in v if 'iPhone' in d['name']))")
+          xcodebuild test -project Milepost.xcodeproj -scheme Milepost -destination "id=$ID" CODE_SIGNING_ALLOWED=NO
+  testflight:
+    needs: check
+    if: ${{ vars.TEAM_ID != '' && github.event_name == 'workflow_dispatch' }}
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install xcodegen && cd ios && xcodegen
+      - name: Sign and send to TestFlight
+        env:
+          KEY: ${{ secrets.ASC_KEY }}
+          KEY_ID: ${{ vars.ASC_KEY_ID }}
+          ISSUER: ${{ vars.ASC_ISSUER_ID }}
+        run: |
+          cd ios && P=$RUNNER_TEMP/key.p8 && printf '%s' "$KEY" > "$P"
+          AUTH="-allowProvisioningUpdates -authenticationKeyPath $P -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER"
+          xcodebuild archive -project Milepost.xcodeproj -scheme Milepost -destination 'generic/platform=iOS' -archivePath out.xcarchive $AUTH
+          printf '<?xml version="1.0"?><plist version="1.0"><dict><key>method</key><string>app-store-connect</string><key>destination</key><string>upload</string><key>teamID</key><string>%s</string></dict></plist>' "$TEAM_ID" > e.plist
+          xcodebuild -exportArchive -archivePath out.xcarchive -exportOptionsPlist e.plist -exportPath out $AUTH

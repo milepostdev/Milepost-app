@@ -1,0 +1,7 @@
+ios/*.xcodeproj
+ios/App/Info.plist
+ios/Widget/Info.plist
+drives.txt
+out_*.txt
+__pycache__/
+.DS_Store

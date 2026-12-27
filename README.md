@@ -1,0 +1,32 @@
+# Milepost: highway, milepost and next cross street for iPhone and CarPlay
+
+Shows the highway, milepost, next cross street, posted speed limit and your speed. Covers Bent, Otero and Crowley counties, Colorado.
+
+- `ios/` iPhone app. Its Live Activity shows on the CarPlay Dashboard (iOS 26 or later on the phone).
+- `web/` the same display as a web page, for the phone screen only. No CarPlay.
+- `tools/` rebuilds the road data and tests the road matching.
+
+## Web version (free)
+1. Put this folder in a public GitHub repository with `main` as the branch.
+2. In the repository, open Settings, Pages, and set Source to GitHub Actions.
+3. Open Actions, Web version, Run workflow. The page address appears when it finishes.
+4. Open that address in Safari, tap Use my GPS, and allow location.
+
+## iPhone and CarPlay version ($99 a year to Apple)
+No Mac needed. GitHub's Macs do the build.
+1. Join the Apple Developer Program at developer.apple.com.
+2. Register two bundle IDs: one of your own, such as `com.yourname.milepost`, and the same with `.widget` on the end.
+3. In App Store Connect, create an app with the first ID. Then under Users and Access, Integrations, create an API key with the Admin role and download it.
+4. In the GitHub repository, open Settings, Secrets and variables, Actions. Add variables `BUNDLE_ID`, `TEAM_ID`, `ASC_KEY_ID` and `ASC_ISSUER_ID`. Add a secret `ASC_KEY` holding the full text of the key file.
+5. Open Actions, iPhone app, Run workflow. When it finishes, add yourself as an internal tester in TestFlight and install the app from there.
+
+TestFlight builds expire after 90 days. Run the workflow again to renew.
+
+## Using it
+Open the app and tap Start drive before you pull out. Apple ends a Live Activity after eight hours; opening the app after seven restarts it.
+
+## Known limits
+- The iPhone app builds and passes its test on a simulated iPhone (12/26/2026). It has not run on a real phone or in a car yet.
+- Speed limits exist for state and US highways only. The state data has none for county roads.
+- Mileposts are the state's reference points. A green sign can sit a little off.
+- Data: Colorado Department of Transportation open data, retrieved 12/26/2026. Limits may lag behind posted signs. Go by the sign.
