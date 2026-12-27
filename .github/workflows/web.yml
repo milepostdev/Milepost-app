@@ -10,6 +10,7 @@ jobs:
       - name: Stamp the version so phones never mix old and new files
         run: |
           sed -i -e "s/engine\.js/engine.js?v=$GITHUB_RUN_NUMBER/" -e "s/Version BUILD/Version $GITHUB_RUN_NUMBER/" -e "s#data/index\.json#data/index.json?v=$GITHUB_RUN_NUMBER#" web/index.html
+          echo "{\"v\":$GITHUB_RUN_NUMBER}" > web/version.json
       - uses: actions/upload-pages-artifact@v3
         with: { path: web }
       - uses: actions/deploy-pages@v4

@@ -169,12 +169,13 @@ function rail(f){
     $('rb').replaceChildren(...(undo?[btn('Undo',()=>{const id=undo.id;clearTimeout(undo.k);undo=null;used.pop();mark(id,null)})]:!ok?[]:t.map(i=>btn(old?'Last one'+(t.length>1?', '+SIDE[i.side]:'')+' not there':t.length>1?cap(SIDE[i.side])+' not there':'Not there',()=>say(i,'g')))))}
   // Second line: someone else's change to confirm, or adding a guardrail.
   const q=r.ask,here=q&&q.from<=.03;let text='',b=[];
-  if(flow&&(flow.line!==eng.last||flow.sign!==eng.sign||Math.abs(eng.m-flow.m)>1))flow=null;
+  if(flow&&(flow.line!==eng.last||(flow.sign&&flow.sign!==eng.sign)||Math.abs(eng.m-flow.m)>1))flow=null;
   const add=()=>{const a=Math.min(flow.m,flow.end),z=Math.max(flow.m,flow.end),pad=Math.max(0,.01-(z-a)/2),[u,d]=eng.sides(flow.side,(a+z)/2),id='A'+Date.now().toString(36)+me.slice(0,4),rec={n:f.isHighway?f.road:f.road.slice(0,34)+'@'+Math.round(eng.rise(eng.last,(a+z)/2)),a:+(a-pad).toFixed(3),b:+(z+pad).toFixed(3),u,d,k:flow.kind,la:+flow.la.toFixed(5),lo:+flow.lo.toFixed(5),t:Date.now()};
     send.a[id]=rec;const x=words(f,rec.a,rec.b,flow.side);flow=null;did(id);mark(id,'h',x)};
   const cancel=btn('Cancel',()=>{flow=null;redraw()});
   if(flow){
-    if(!flow.side){text='Which side is the guardrail on?';b=['L','R'].map(s=>btn(s==='L'?'Left':'Right',()=>{flow.side=s;redraw()}))}
+    if(!flow.sign&&!eng.sign){const w=eng.ways();text='Which way are you facing?';b=w.map((x,i)=>btn(x,()=>{eng.face(!i);flow.sign=eng.sign;const s=shown[0];if(s)shown[0]={...s,direction:w[i],heading:w[i]};redraw()}))}
+    else if(!flow.side){flow.sign=eng.sign;text='Which side is the guardrail on?';b=['L','R'].map(s=>btn(s==='L'?'Left':'Right',()=>{flow.side=s;redraw()}))}
     else if(flow.end==null){text='Guardrail on '+SIDE[flow.side]+' starts here. Go to where it ends, then tap Ends here.';b=[btn('Ends here',()=>{flow.end=eng.m;[flow.la,flow.lo]=[(flow.la+here0()[0])/2,(flow.lo+here0()[1])/2];redraw()})]}
     else{text='What is it made of?';b=[['w','Steel'],['c','Concrete'],['k','Cable'],['b','Bridge rail'],['o','Not sure']].map(([k,l])=>btn(l,()=>{flow.kind=k;add()}))}
     b.push(cancel);
@@ -182,12 +183,19 @@ function rail(f){
     text=(q.gone?'A guardrail on the '+SIDE[q.side]+' here was marked not there.':'Not confirmed yet: guardrail on '+SIDE[q.side]+(here?' here':' in '+E.distance(q.from)))+(q.gone?'':here&&ok?'. Is it there?':'.');
     if(here&&ok&&!undo)b=q.gone?[btn('It is there',()=>say(q,'h'))]:[btn('Yes, it is there',()=>say(q,'h')),btn('No',()=>say(q,'g'))];
   }else if(!ok)text='Daily limit reached: '+CAP+' guardrail changes in 24 hours.';
-  if(!flow&&ok&&eng.sign&&!undo)b.push(btn('Add guardrail',()=>{const p=here0();flow={line:eng.last,sign:eng.sign,m:eng.m,la:p[0],lo:p[1],side:'',end:null};redraw()}));
+  if(!flow&&ok&&!undo)b.push(btn('Add guardrail',()=>{const p=here0();flow={line:eng.last,sign:eng.sign,m:eng.m,la:p[0],lo:p[1],side:'',end:null};redraw()}));
   $('ra').hidden=!text&&!b.length;$('rq').textContent=text;const k2=b.map(x=>x.textContent).join()+(q?.id||'')+(flow?flow.m:'');if(k2!==qkey){qkey=k2;$('rc').replaceChildren(...b)}
 }
 const here0=()=>here||[0,0];
 // Refresh gets the newest version into the phone's saved copy, then reloads the same address. This also works from a home screen icon.
 try{const t=sessionStorage.getItem('fresh');if(t){sessionStorage.removeItem('fresh');$('ver').textContent='Refreshed at '+new Date(+t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. '+$('ver').textContent}}catch{}
+// Each time the app opens or comes back, look for a newer version and load it, unless driving. A home screen icon can otherwise sit on an old copy.
+const VER=+($('ver').textContent.match(/Version (\d+)/)||[])[1]||0;
+async function newer(){
+  if(!VER||hosted||document.hidden||(shown?.[1]||0)>5)return;
+  try{const v=(await(await fetch('version.json?t='+Date.now(),{cache:'no-store'})).json()).v;if(!(v>VER)||+sessionStorage.getItem('tried')===v||flow||undo)return;sessionStorage.setItem('tried',v);$('fresh').click()}catch{}
+}
+setTimeout(newer,500);document.addEventListener('visibilitychange',()=>{if(!document.hidden)newer()});
 $('fresh').onclick=async()=>{
   $('fresh').textContent='Refreshing';const wait=new Promise(r=>setTimeout(r,6000));
   try{await Promise.race([wait,Promise.all([location.pathname,'./'].map(u=>fetch(u,{cache:'reload'}).then(r=>r.text())))])}catch{$('fresh').textContent='No signal. Tap to try again';return}

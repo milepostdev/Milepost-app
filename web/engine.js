@@ -123,6 +123,15 @@ class RoadEngine{
     const p=this.lines[j].p;let i=p.findIndex(q=>q[2]>m);if(i<1)i=i<0?p.length-1:1;
     return(Math.atan2((p[i][0]-p[i-1][0])*RoadEngine.kx(p[i][1]),(p[i][1]-p[i-1][1])*RoadEngine.ky)*180/Math.PI+360)%360;
   }
+  // Direction words for this road, going up the miles then down, for when nobody has moved yet.
+  ways(){
+    const l=this.lines[this.last],h=this.rise(this.last,this.m);
+    return l.k==='h'?l.d:[this.compass(h),this.compass((h+180)%360)];
+  }
+  // Someone said which way they are facing.
+  face(up){
+    const h=this.rise(this.last,this.m);this.sign=up?1:-1;this.head=up?h:(h+180)%360;this.word=this.ways()[up?0:1];this.held=null;
+  }
   // Side roads have no mileposts, so an added guardrail is placed by where it is on the map, its length, and the heading its sides were
   // named for (kept in the road name after @). That holds even if road data is rebuilt and the line runs the other way.
   placeSide(a){
