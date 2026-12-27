@@ -1,5 +1,7 @@
 name: iPhone app
-on: [push, workflow_dispatch]
+on:
+  workflow_dispatch:
+  push: { paths: ['ios/**', .github/workflows/iphone.yml] }
 env:
   BUNDLE_ID: ${{ vars.BUNDLE_ID || 'com.example.milepost' }}
   TEAM_ID: ${{ vars.TEAM_ID }}

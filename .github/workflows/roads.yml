@@ -1,0 +1,16 @@
+name: Download road data
+on:
+  workflow_dispatch:
+  push: { branches: [statewide], paths: [tools/fetch_roads.py] }
+permissions: { contents: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - run: rm -rf raw && pip install pyshp && python3 tools/fetch_roads.py && ls -la raw
+      - name: Save to the raw-data branch
+        run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout --orphan raw-data && git rm -rfq --cached . && git add -f raw && git commit -qm "Statewide road data" && git push -f origin raw-data
