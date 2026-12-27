@@ -112,16 +112,16 @@ const feet=(a,b)=>Math.hypot((a[0]-b[0])*E.ky,(a[1]-b[1])*E.kx)*5280;
 // The last address stays up. Its distance keeps counting so it is clear when it is behind you.
 let addr=null;
 function putAddr(a){if(a)addr=a;if(!addr||!here)return;const n=document.createElement('small');$('addr').textContent=addr.t;n.textContent=`${E.distance(feet(addr.at,here)/5280)} away${addr.est?', estimated number':''}. ${addr.by}`;$('addr').append(n)}
-// Looks up once per stop, after five seconds still, so stop signs and slow traffic do not count.
+// Looks up only at 5 mph or below, after five seconds of it, so stop signs and slow traffic do not count.
 // OpenStreetMap asks apps to stay light, so answers are also kept on the phone.
 let auto=false,asked=0,slow=0,known={};
 try{auto=localStorage.getItem('addr')==='on';known=JSON.parse(localStorage.getItem('known')||'{}')}catch{}
 const month=()=>'n'+new Date().toISOString().slice(0,7);
 function spend(){try{const n=+localStorage.getItem(month())||0;if(n>=19000)return false;localStorage.setItem(month(),n+1)}catch{}return true}  // inside the 20,000 free
 async function address(mph){
-  if(mph>=5)slow=0;else slow||=Date.now();
+  const fast=Math.round(mph)>5;if(fast)slow=0;else slow||=Date.now();
   if(!auto||!here||abusy)return;
-  if(!addr&&mph>=5)$('addr').textContent='Address shows when you stop';
+  if(!addr&&fast)$('addr').textContent='Address shows at 5 mph or below';
   if(!slow||Date.now()-slow<5000||Date.now()-asked<15000||(aat&&feet(aat,here)<150))return;
   const at=[...here],spot=at.map(v=>v.toFixed(3)).join(),fail=t=>{if(!addr)$('addr').textContent=t};
   if(!akey&&known[spot]){aat=at;return putAddr(known[spot])}
@@ -143,7 +143,7 @@ async function address(mph){
   }catch{fail('Address needs a signal');aat=null}finally{abusy=false}
 }
 const flabel=()=>$('find').textContent=auto?'Address: on':'Turn on addresses';flabel();
-$('find').onclick=()=>{auto=!auto;try{localStorage.setItem('addr',auto?'on':'off')}catch{}flabel();if(auto){aat=null;asked=0;if(here&&!slow)$('addr').textContent='Address shows when you stop'}else{addr=null;$('addr').textContent=''}};
+$('find').onclick=()=>{auto=!auto;try{localStorage.setItem('addr',auto?'on':'off')}catch{}flabel();if(auto){aat=null;asked=0;if(here&&!slow)$('addr').textContent='Address shows at 5 mph or below'}else{addr=null;$('addr').textContent=''}};
 const klabel=()=>{$('kdel').hidden=!wkey&&!akey};klabel();
 $('w3w').onclick=()=>{$('key').hidden=!$('key').hidden;if(!$('key').hidden)$('ain').focus()};
 const setKey=(w,a)=>{wkey=w;akey=a;wat=aat=addr=null;try{for(const [n,k] of [['w3w',w],['arc',a]])k?localStorage.setItem(n,k):localStorage.removeItem(n)}catch{}$('kin').value=$('ain').value='';$('key').hidden=true;$('words').textContent=$('addr').textContent='';klabel()};
