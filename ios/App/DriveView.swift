@@ -17,14 +17,14 @@ struct DriveView: View {
                 Spacer(minLength: 0)
                 if let m = drive.message { Text(m).font(.callout).foregroundStyle(.orange) }
                 bottom
-                if let r = drive.fix?.rail { guardrail(r) }
+                if let r = drive.fix?.rail { guardrail(r); changes(r) }
                 Button(drive.running ? "End drive" : "Start drive") { drive.running ? drive.stop() : drive.start() }
                     .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 60)
                     .foregroundStyle(.white).background(drive.running ? Color(white: 0.3) : .guide, in: .rect(cornerRadius: 14))
-                if !drive.gone.isEmpty {
-                    DisclosureGroup(drive.goneNote) {
-                        ForEach(drive.gone.prefix(30)) { g in
-                            HStack { Text(g.words); Spacer(); Button("Put back") { drive.putBack(g.id) }.buttonStyle(.bordered) }
+                if !drive.mine.isEmpty {
+                    DisclosureGroup(drive.mineNote) {
+                        ForEach(drive.mine.prefix(30)) { g in
+                            HStack { Text(g.words); Spacer(); Button("Take back") { drive.takeBack(g.id) }.buttonStyle(.bordered) }
                         }
                     }.font(.footnote)
                 }
@@ -106,7 +106,7 @@ struct DriveView: View {
         let n = r.items.first
         let now = r.miles == 0 && n?.side != "?"
         let old = !now && !r.past.isEmpty
-        let target = (old ? r.past : r.items).filter { $0.side != "?" }.sorted { $0.side < $1.side }
+        let target = (now ? r.items : r.past).sorted { $0.side < $1.side }
         var kinds: [String] = []
         for c in r.items.flatMap({ Array($0.kinds) }) { if let k = Self.kinds[c], !kinds.contains(k) { kinds.append(k) } }
         let feet = max(10, Int(((r.items.map(\.feet).max() ?? 0) / 10).rounded()) * 10)
@@ -116,21 +116,62 @@ struct DriveView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.title3.bold())
                 if let m = r.miles { Text(now ? "Beside you now" : RoadEngine.distance(m)).font(.system(size: 32, weight: .heavy)).monospacedDigit() }
-                if n != nil { Text(kinds.joined(separator: " and ") + ", \(feet) ft long").font(.callout).opacity(0.8) }
+                if n != nil { Text(kinds.joined(separator: " and ") + ", \(feet) ft long" + drive.railNote(r.items)).font(.callout).opacity(0.8) }
             }
             Spacer(minLength: 0)
             VStack(spacing: 8) {
-                if drive.undo != nil { Button("Undo remove") { drive.undoRemove() } }
-                else if drive.armed != nil { Button("Tap again to remove") { drive.confirmRemove() } }
-                else {
+                if drive.undo != nil { Button("Undo") { drive.undoLast() } }
+                else if drive.canMark {
                     ForEach(target, id: \.id) { i in
-                        Button(notThere(i, old: old, two: target.count > 1)) { drive.notThere(i) }
+                        Button(notThere(i, old: old, two: target.count > 1)) { drive.say(i, there: false) }
                     }
                 }
             }.font(.body.bold()).buttonStyle(.bordered).controlSize(.large)
         }
         .foregroundStyle(now ? Color.white : .primary).tint(now ? .white : .primary)
         .padding(12).background(now ? Color(red: 0.11, green: 0.31, blue: 0.57) : Color.secondary.opacity(0.15), in: .rect(cornerRadius: 14))
+    }
+    /// Someone else's change to confirm, or adding a guardrail.
+    @ViewBuilder private func changes(_ r: Rail) -> some View {
+        let text = changeText(r)
+        VStack(alignment: .leading, spacing: 10) {
+            if !text.isEmpty { Text(text).font(.body.bold()) }
+            if let w = drive.adding {
+                if w.side.isEmpty {
+                    row([("Left", { drive.adding?.side = "L" }), ("Right", { drive.adding?.side = "R" })])
+                } else if w.end == nil {
+                    row([("Ends here", { drive.endAdding() })])
+                } else {
+                    row([("Steel", { drive.finishAdding(kind: "w") }), ("Concrete", { drive.finishAdding(kind: "c") })])
+                    row([("Cable", { drive.finishAdding(kind: "k") }), ("Bridge rail", { drive.finishAdding(kind: "b") }), ("Not sure", { drive.finishAdding(kind: "o") })])
+                }
+                row([("Cancel", { drive.adding = nil })])
+            } else if drive.canMark, drive.undo == nil {
+                if let q = r.ask, q.from <= 0.03 {
+                    row(q.gone ? [("It is there", { drive.say(q.item, there: true) })]
+                               : [("Yes, it is there", { drive.say(q.item, there: true) }), ("No", { drive.say(q.item, there: false) })])
+                }
+                if drive.fix?.direction.isEmpty == false { row([("Add guardrail", { drive.startAdding() })]) }
+            }
+        }
+    }
+    private func row(_ b: [(String, () -> Void)]) -> some View {
+        HStack { ForEach(b.indices, id: \.self) { i in Button(b[i].0, action: b[i].1) } }
+            .font(.body.bold()).buttonStyle(.bordered).controlSize(.large).tint(.primary)
+    }
+    private func changeText(_ r: Rail) -> String {
+        if let w = drive.adding {
+            if w.side.isEmpty { return "Which side is the guardrail on?" }
+            if w.end == nil { return "Guardrail on \(Self.side[w.side] ?? "") starts here. Go to where it ends, then tap Ends here." }
+            return "What is it made of?"
+        }
+        if let q = r.ask {
+            let side = Self.side[q.item.side] ?? "", here = q.from <= 0.03
+            if q.gone { return "A guardrail on the \(side) here was marked not there." }
+            return "Not confirmed yet: guardrail on \(side)" + (here ? " here" : " in " + RoadEngine.distance(q.from))
+                + (here && drive.canMark ? ". Is it there?" : ".")
+        }
+        return drive.changesLeft <= 0 ? "Daily limit reached: \(RailList.cap) guardrail changes in 24 hours." : ""
     }
     private func notThere(_ i: RailItem, old: Bool, two: Bool) -> String {
         let s = Self.side[i.side] ?? ""

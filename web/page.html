@@ -100,7 +100,7 @@ const KINDS={w:'steel',c:'concrete',k:'cable',b:'bridge rail',o:'type not listed
 // Shared corrections. Each phone gets a random id, so two different phones have to agree before anyone else sees a change.
 // marks: rail id -> phone id -> {k: 'g' not there or 'h' there, t, x words}. adds: guardrails people added.
 // send holds this phone's changes until they are delivered. With no address in shared.json, changes stay on this phone.
-const SLOW=15,CAP=10,WAIT=8000,DAY=864e5;
+const CAP=10,WAIT=8000,DAY=864e5;
 let marks={},adds={},send={m:{},a:{}},used=[],undo=null,flow=null,shown=null,rkey='',qkey='',DB='',busy=false,me='';
 const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))||d}catch{return d}},store=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
 marks=load('marks',{});adds=load('adds',{});send=load('send',send);used=load('used',[]);me=load('phone','')||[...crypto.getRandomValues(new Uint8Array(12))].map(n=>'abcdefghijkmnpqrstuvwxyz23456789'[n%32]||'z').join('');store('phone',me);
@@ -152,14 +152,14 @@ fetch('shared.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{DB=d.db||'';a
 const did=id=>{clearTimeout(undo?.k);undo={id,t:Date.now(),k:setTimeout(()=>{undo=null;redraw()},WAIT)}};
 const words=(f,a,b,side)=>f.road+', mile '+a.toFixed(2)+' to '+b.toFixed(2)+', '+SIDE[side]+' side going '+(f.heading||'').toLowerCase();
 function rail(f){
-  const r=f?.rail,box=$('rail'),slow=(shown?.[1]??99)<=SLOW,ok=slow&&left()>0;box.hidden=$('ra').hidden=!r;if(!r){rkey=qkey='';flow=null;return}
+  const r=f?.rail,box=$('rail'),ok=left()>0;box.hidden=$('ra').hidden=!r;if(!r){rkey=qkey='';flow=null;return}
   const n=r.items[0],now=n&&r.miles===0&&n.side!=='?',old=!now&&r.past.length>0,t=(now?r.items:r.past).slice().sort((a,b)=>a.side<b.side?-1:1);box.className=now?'now':'';
   const btn=(label,go)=>{const e=document.createElement('button');e.type='button';e.textContent=label;e.onclick=go;return e},find=id=>[...(eng.rails[eng.last]||[]),...(eng.extra[eng.last]||[])].find(x=>x[5]===id);
   const say=(i,k)=>{const q=find(i.id);if(!q)return;did(i.id);mark(i.id,k,words(f,q[0],q[1],i.side))};
   $('rt').textContent=!n?'No guardrail listed ahead':n.side==='?'?'Nearest guardrail':r.items.length>1?'Guardrail on both sides':'Guardrail on '+SIDE[n.side];
   $('rd').textContent=!n?'':now?'Beside you now':E.distance(r.miles);
   const doubt=r.items.some(i=>{const v=verdict(i.id);return v.no===1&&!v.gone}),wait=r.items.some(i=>{const v=verdict(i.id);return i.id in allAdds()&&v.yes<2});
-  $('rk').textContent=!n?'':[...new Set(r.items.flatMap(i=>[...i.kinds]))].map(k=>KINDS[k]).join(' and ')+', '+Math.max(10,Math.round(Math.max(...r.items.map(i=>i.feet))/10)*10)+' ft long'+(doubt?'. One person says it is not there':'')+(wait?'. You added this, waiting for a second phone':'')+(now&&!slow?'. To mark it, slow to '+SLOW+' mph beside it':'');
+  $('rk').textContent=!n?'':[...new Set(r.items.flatMap(i=>[...i.kinds]))].map(k=>KINDS[k]).join(' and ')+', '+Math.max(10,Math.round(Math.max(...r.items.map(i=>i.feet))/10)*10)+' ft long'+(doubt?'. One person says it is not there':'')+(wait?'. You added this, waiting for a second phone':'');
   const key=undo?'u'+undo.t:ok?t.map(i=>i.id).join()+old:'';
   if(key!==rkey){rkey=key;const cap=x=>x[0].toUpperCase()+x.slice(1);
     $('rb').replaceChildren(...(undo?[btn('Undo',()=>{const id=undo.id;clearTimeout(undo.k);undo=null;used.pop();mark(id,null)})]:!ok?[]:t.map(i=>btn(old?'Last one'+(t.length>1?', '+SIDE[i.side]:'')+' not there':t.length>1?cap(SIDE[i.side])+' not there':'Not there',()=>say(i,'g')))))}
@@ -171,13 +171,13 @@ function rail(f){
   const cancel=btn('Cancel',()=>{flow=null;redraw()});
   if(flow){
     if(!flow.side){text='Which side is the guardrail on?';b=['L','R'].map(s=>btn(s==='L'?'Left':'Right',()=>{flow.side=s;redraw()}))}
-    else if(flow.end==null){text='Guardrail on '+SIDE[flow.side]+' starts here. Roll to where it ends, then tap Ends here.';b=[btn('Ends here',()=>{flow.end=eng.m;[flow.la,flow.lo]=[(flow.la+here0()[0])/2,(flow.lo+here0()[1])/2];redraw()})]}
+    else if(flow.end==null){text='Guardrail on '+SIDE[flow.side]+' starts here. Go to where it ends, then tap Ends here.';b=[btn('Ends here',()=>{flow.end=eng.m;[flow.la,flow.lo]=[(flow.la+here0()[0])/2,(flow.lo+here0()[1])/2];redraw()})]}
     else{text='What is it made of?';b=[['w','Steel'],['c','Concrete'],['k','Cable'],['b','Bridge rail'],['o','Not sure']].map(([k,l])=>btn(l,()=>{flow.kind=k;add()}))}
     b.push(cancel);
   }else if(q){
-    text=(q.gone?'A guardrail on the '+SIDE[q.side]+' here was marked not there.':'Not confirmed yet: guardrail on '+SIDE[q.side]+(here?' here':' in '+E.distance(q.from)))+(q.gone?'':here&&ok?'. Is it there?':'. Slow to '+SLOW+' mph beside it to confirm.');
+    text=(q.gone?'A guardrail on the '+SIDE[q.side]+' here was marked not there.':'Not confirmed yet: guardrail on '+SIDE[q.side]+(here?' here':' in '+E.distance(q.from)))+(q.gone?'':here&&ok?'. Is it there?':'.');
     if(here&&ok&&!undo)b=q.gone?[btn('It is there',()=>say(q,'h'))]:[btn('Yes, it is there',()=>say(q,'h')),btn('No',()=>say(q,'g'))];
-  }else if(slow&&left()<=0)text='Daily limit reached: '+CAP+' guardrail changes in 24 hours.';
+  }else if(!ok)text='Daily limit reached: '+CAP+' guardrail changes in 24 hours.';
   if(!flow&&ok&&eng.sign&&!undo)b.push(btn('Add guardrail',()=>{const p=here0();flow={line:eng.last,sign:eng.sign,m:eng.m,la:p[0],lo:p[1],side:'',end:null};redraw()}));
   $('ra').hidden=!text&&!b.length;$('rq').textContent=text;const k2=b.map(x=>x.textContent).join()+(q?.id||'')+(flow?flow.m:'');if(k2!==qkey){qkey=k2;$('rc').replaceChildren(...b)}
 }

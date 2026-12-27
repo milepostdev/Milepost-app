@@ -21,3 +21,16 @@ final class RoadEngineTests: XCTestCase {
         XCTAssertGreaterThan(e.lines.count, before + 50)
     }
 }
+
+final class SharedRailTests: XCTestCase {
+    private func m(_ k: String, _ t: Double) -> RailMark { RailMark(k: k, t: t, x: "") }
+    func testTwoPhonesMustAgree() {
+        XCTAssertFalse(RailVerdict(marks: ["a": m("g", 1)], me: "z", added: false).gone)
+        XCTAssertTrue(RailVerdict(marks: ["a": m("g", 1)], me: "a", added: false).gone)                               // your own mark works for you
+        XCTAssertTrue(RailVerdict(marks: ["a": m("g", 1), "b": m("g", 2)], me: "z", added: false).gone)
+        XCTAssertFalse(RailVerdict(marks: ["a": m("g", 1), "b": m("g", 2), "c": m("h", 3)], me: "a", added: false).gone)   // seen again
+        XCTAssertTrue(RailVerdict(marks: ["a": m("h", 1)], me: "z", added: true).maybe)
+        XCTAssertFalse(RailVerdict(marks: ["a": m("h", 1), "b": m("h", 2)], me: "z", added: true).maybe)
+        XCTAssertTrue(RailVerdict(marks: ["a": m("h", 1), "b": m("g", 2)], me: "z", added: true).drop)
+    }
+}

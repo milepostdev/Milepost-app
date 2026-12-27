@@ -17,10 +17,14 @@ public struct PostedLimit: Hashable, Sendable {
 public struct RailItem: Codable, Hashable, Sendable {
     public var side: String, kinds: String, id: String, feet: Double
 }
+public struct RailAsk: Codable, Hashable, Sendable {
+    public var item: RailItem, from: Double, gone: Bool
+}
 public struct Rail: Codable, Hashable, Sendable {
     public var miles: Double?         // to the start, 0 when beside you
     public var items: [RailItem]      // one, or one for each side
     public var past: [RailItem]       // just passed, within a fifth of a mile
+    public var ask: RailAsk?          // someone's change close enough to look at
 }
 
 public struct RoadFix: Codable, Hashable, Sendable {
@@ -63,17 +67,25 @@ public final class RoadEngine {
     /// The last direction of travel, kept while stopped.
     public private(set) var word = ""
     /// One list per highway line: from, to, side going up the miles, side going down, types, id.
-    struct RailRun: Decodable {
+    public struct RailRun: Decodable {
         var from: Double, to: Double, up: String, down: String, kinds: String, id: String
-        init(from decoder: Decoder) throws {
+        init(from: Double, to: Double, up: String, down: String, kinds: String, id: String) {
+            self.from = from; self.to = to; self.up = up; self.down = down; self.kinds = kinds; self.id = id
+        }
+        public init(from decoder: Decoder) throws {
             var c = try decoder.unkeyedContainer()
             from = try c.decode(Double.self); to = try c.decode(Double.self); up = try c.decode(String.self)
             down = try c.decode(String.self); kinds = try c.decode(String.self); id = try c.decode(String.self)
         }
     }
     private var rails: [[RailRun]] = []
-    private var mile = 0.0
+    private var divided: [[[Double]]] = []
+    public private(set) var mile = 0.0
     public var gone = Set<String>()                   // runs marked not there
+    public var maybe = Set<String>()                  // added by one phone, not confirmed yet
+    private var extra: [Int: [RailRun]] = [:]         // added runs by highway line
+    /// Highway line and direction, to notice a turn while adding a guardrail.
+    public var spot: (line: Int, sign: Double) { (lastLine, sign) }
     private var nearAt: (lat: Double, lon: Double, hit: PostedLimit?)?
 
     public init(json: Data) throws {
@@ -215,8 +227,36 @@ public final class RoadEngine {
     }
 
     public func addRails(json: Data) throws {
-        struct File: Decodable { var rails: [[RailRun]] }
-        rails = try JSONDecoder().decode(File.self, from: json).rails
+        struct File: Decodable { var rails: [[RailRun]], divided: [[[Double]]] }
+        let f = try JSONDecoder().decode(File.self, from: json)
+        rails = f.rails; divided = f.divided
+    }
+    public func setAdded(_ added: [(id: String, rail: AddedRail)]) {
+        extra = [:]
+        for (id, a) in added {
+            let j = lineFor(a.n, mile: (a.a + a.b) / 2, lat: a.la, lon: a.lo)
+            if j >= 0 { extra[j, default: []].append(RailRun(from: a.a, to: a.b, up: a.u ?? "", down: a.d ?? "", kinds: a.k, id: id)) }
+        }
+    }
+    /// Sides going up and down the miles, from the side seen now. Across a median the other direction gets none.
+    public func sides(_ side: String, mile m: Double) -> (up: String, down: String) {
+        let split = divided.indices.contains(lastLine) && divided[lastLine].contains { m >= $0[0] && m <= $0[1] }
+        let other = split ? "" : side == "L" ? "R" : "L"
+        return sign > 0 ? (side, other) : (other, side)
+    }
+    /// The highway line an added guardrail belongs to: same name, covers that mile, and closest to where it was marked.
+    private func lineFor(_ name: String, mile m: Double, lat: Double, lon: Double) -> Int {
+        var best = 0.15, at = -1
+        for j in rails.indices {
+            let l = lines[j]
+            guard l.name == name, l.pts.count > 1, m >= l.pts[0][2] - 0.02, m <= l.pts[l.pts.count - 1][2] + 0.02 else { continue }
+            let i = max(1, l.pts.firstIndex { $0[2] > m } ?? l.pts.count - 1)
+            let a = l.pts[i - 1], b = l.pts[i], span = b[2] - a[2]
+            let t = max(0, min(1, (m - a[2]) / (span == 0 ? 1 : span)))
+            let d = hypot((a[0] + t * (b[0] - a[0]) - lon) * Self.kx(lat), (a[1] + t * (b[1] - a[1]) - lat) * Self.ky)
+            if d < best { best = d; at = j }
+        }
+        return at
     }
     /// Same rules as railAt in web/engine.js.
     public func railAt() -> Rail? {
@@ -224,11 +264,17 @@ public final class RoadEngine {
         let m = mile, s = sign
         var list: [(from: Double, to: Double, item: RailItem)] = []
         var past: (b: Double, items: [RailItem])?
-        for r in rails[lastLine] where !gone.contains(r.id) {
+        var near: [RailAsk] = []
+        for r in rails[lastLine] + (extra[lastLine] ?? []) {
             let side = s == 0 ? "?" : s > 0 ? r.up : r.down
             if side.isEmpty { continue }
             let a = s < 0 ? m - r.to : r.from - m, b = s < 0 ? m - r.from : r.to - m
             let item = RailItem(side: side, kinds: r.kinds, id: r.id, feet: (r.to - r.from) * 5280)
+            let no = gone.contains(r.id)
+            if no || maybe.contains(r.id) {
+                if s != 0, b >= -0.2, a <= (no ? 0.03 : 0.5) { near.append(RailAsk(item: item, from: max(0, a), gone: no)) }
+                continue
+            }
             if s == 0 {
                 let d = max(0, a, -b)
                 if d <= 25 { list.append((d, d, item)) }
@@ -242,16 +288,17 @@ public final class RoadEngine {
             if a <= 25 { list.append((max(0, a), b, item)) }
         }
         list.sort { $0.from != $1.from ? $0.from < $1.from : $0.item.id < $1.item.id }
-        guard let n = list.first else { return Rail(miles: nil, items: [], past: past?.items ?? []) }
+        near.sort { $0.from != $1.from ? $0.from < $1.from : $0.item.id < $1.item.id }
+        guard let n = list.first else { return Rail(miles: nil, items: [], past: past?.items ?? [], ask: near.first) }
         var items = [n.item]
         if s != 0, let o = list.dropFirst().first(where: { $0.item.side != n.item.side && (n.from == 0 ? $0.from == 0 : $0.from < n.to + 0.01) }) { items.append(o.item) }
-        return Rail(miles: n.from, items: items, past: past?.items ?? [])
+        return Rail(miles: n.from, items: items, past: past?.items ?? [], ask: near.first)
     }
     /// Words for a list of guardrails marked not there.
     public func describe(_ item: RailItem, road: String, heading: String) -> String? {
-        guard rails.indices.contains(lastLine), let r = rails[lastLine].first(where: { $0.id == item.id }) else { return nil }
+        guard rails.indices.contains(lastLine), let r = (rails[lastLine] + (extra[lastLine] ?? [])).first(where: { $0.id == item.id }) else { return nil }
         let side = ["R": ", right side", "L": ", left side"][item.side].map { heading.isEmpty ? $0 : $0 + " going " + heading.lowercased() } ?? ""
-        return road + String(format: ", mile %.2f to %.2f", r.from, r.to) + side + ", " + item.id
+        return road + String(format: ", mile %.2f to %.2f", r.from, r.to) + side
     }
 
     /// Clears what is remembered from the last drive.

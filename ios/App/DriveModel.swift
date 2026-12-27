@@ -17,12 +17,14 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var addressFeet = 0
     var message: String?
     var hello: String?
-    struct Gone: Identifiable { var id: String, words: String }
-    var gone: [Gone] = []                              // guardrails marked not there, newest first
-    var goneNote = ""
-    struct Armed: Equatable { var id: String, words: String }
-    var armed: Armed?                                  // first of the two taps
-    @ObservationIgnored private let list = RemovedRails()
+    struct Mine: Identifiable { var id: String, words: String }
+    var mine: [Mine] = []                              // guardrail changes made on this phone, newest first
+    var mineNote = ""
+    var changesLeft = RailList.cap
+    /// Adding a guardrail: where it starts, which side, where it ends.
+    struct Adding { var line: Int, sign: Double, start: Double, from: CLLocationCoordinate2D, side = "", end: Double?, to: CLLocationCoordinate2D? }
+    var adding: Adding?
+    @ObservationIgnored private let list = RailList()
     var undo: String?
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
@@ -68,26 +70,61 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         }
     }
 
-    /// First tap. The second stays tied to the same guardrail even if you have driven on.
-    func notThere(_ i: RailItem) {
+    var canMark: Bool { changesLeft > 0 }
+    func say(_ i: RailItem, there: Bool) {
         guard let f = fix, let words = engine?.describe(i, road: f.road, heading: f.heading) else { return }
-        let a = Armed(id: i.id, words: words)
-        armed = a
-        Task { try? await Task.sleep(for: .seconds(6)); if armed == a { armed = nil } }
+        hold(i.id)
+        list.mark(i.id, there ? "h" : "g", words)
     }
-    func confirmRemove() {
-        guard let a = armed else { return }
-        armed = nil; undo = a.id; list.holding = a.id
-        list.change(a.id, to: a.words)
-        Task { try? await Task.sleep(for: .seconds(8)); if undo == a.id { undo = nil; list.holding = nil } }
+    private func hold(_ id: String) {
+        undo = id; list.holding = id
+        Task { try? await Task.sleep(for: .seconds(8)); if undo == id { undo = nil; list.holding = nil } }
     }
-    func undoRemove() { if let u = undo { undo = nil; list.holding = nil; list.change(u, to: nil) } }
-    func putBack(_ id: String) { list.change(id, to: nil) }
+    func undoLast() { if let u = undo { undo = nil; list.holding = nil; list.takeBack(u, refund: true) } }
+    func takeBack(_ id: String) { list.takeBack(id) }
+
+    func startAdding() {
+        guard let e = engine, let c = coordinate, e.spot.sign != 0 else { return }
+        adding = Adding(line: e.spot.line, sign: e.spot.sign, start: e.mile, from: c)
+    }
+    func endAdding() { adding?.end = engine?.mile; adding?.to = coordinate }
+    func finishAdding(kind: String) {
+        guard let e = engine, let f = fix, let w = adding, let end = w.end, let to = w.to else { return }
+        adding = nil
+        let lo = min(w.start, end), hi = max(w.start, end), pad = max(0, 0.01 - (hi - lo) / 2)
+        let a = ((lo - pad) * 1000).rounded() / 1000, b = ((hi + pad) * 1000).rounded() / 1000
+        let s = e.sides(w.side, mile: (lo + hi) / 2), t = RailList.now
+        let id = "A" + String(Int(t), radix: 36) + list.me.prefix(4)
+        list.add(id, AddedRail(n: f.road, a: a, b: b, u: s.up, d: s.down, k: kind, la: (w.from.latitude + to.latitude) / 2, lo: (w.from.longitude + to.longitude) / 2, t: t))
+        hold(id)
+        let side = (w.side == "L" ? "left" : "right") + " side" + (f.heading.isEmpty ? "" : " going " + f.heading.lowercased())
+        list.mark(id, "h", f.road + String(format: ", mile %.2f to %.2f, ", a, b) + side)
+    }
+    /// What to say about one guardrail besides its type and length.
+    func railNote(_ items: [RailItem]) -> String {
+        for i in items {
+            let v = list.verdict(i.id)
+            if v.no == 1 && !v.gone { return ". One person says it is not there" }
+            if list.added[i.id] != nil && v.yes < 2 { return ". You added this, waiting for a second phone" }
+        }
+        return ""
+    }
     private func readList() {
-        let r = list.removed
-        engine?.gone = Set(r.keys)
-        gone = r.sorted { $0.value.t > $1.value.t }.map { Gone(id: $0.key, words: $0.value.x.components(separatedBy: ", ").dropLast().joined(separator: ", ")) }
-        goneNote = "Guardrails removed: \(gone.count). " + (list.shared ? "Shared with everyone who uses Milepost." + (list.send.isEmpty ? "" : " \(list.send.count) waiting for signal.") : "On this phone only for now.")
+        var gone = Set<String>(), maybe = Set<String>(), extra: [(id: String, rail: AddedRail)] = [], own: [(Double, Mine)] = []
+        let added = list.added
+        for id in list.ids.sorted() {
+            let v = list.verdict(id)
+            if let a = added[id], !v.drop { extra.append((id: id, rail: a)) }
+            if v.gone { gone.insert(id) } else if v.maybe { maybe.insert(id) }
+            if let m = list.marks(id)[list.me] {
+                let n = m.k == "g" ? v.no : v.yes
+                own.append((m.t, Mine(id: id, words: (m.k == "g" ? "Not there: " : "There: ") + m.x + (n > 1 ? " (confirmed)" : " (needs a second phone)"))))
+            }
+        }
+        engine?.gone = gone; engine?.maybe = maybe; engine?.setAdded(extra)
+        mine = own.sorted { $0.0 > $1.0 }.map(\.1)
+        changesLeft = list.left
+        mineNote = "Guardrail changes you made: \(mine.count). " + (list.shared ? "A change shows for everyone once a second phone agrees." + (list.waiting == 0 ? "" : " \(list.waiting) waiting to send.") : "They stay on this phone until the shared list is set up.")
         fix?.rail = engine?.railAt()
     }
 
@@ -147,6 +184,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         limit = fix?.limit ?? near?.mph
         limitRoad = fix?.limitRoad ?? near?.road ?? ""
         coordinate = loc.coordinate
+        if let w = adding, let e = engine, e.spot.line != w.line || e.spot.sign != w.sign || abs(e.mile - w.start) > 1 { adding = nil }
         for (i, s) in spots.enumerated() {
             let d = s.at.distance(from: loc) / 1609.344
             if d > 1.5 { passed.remove(i) } else if d < s.miles, passed.insert(i).inserted {
