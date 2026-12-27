@@ -39,10 +39,12 @@ svg{display:block;width:100%;height:112px}
 button,select{font:700 17px Overpass,Arial,sans-serif;min-height:48px;padding:6px 18px;border-radius:10px;border:2px solid var(--line);background:var(--btn);color:var(--ink);max-width:100%}
 button.main{background:var(--sign);border-color:var(--sign);color:#fff}
 :focus-visible{outline:3px solid var(--go);outline-offset:2px}
+#awake{color:var(--dim);font-size:16px;font-weight:700}#awake.warn{color:#000;background:#ffb000;border-radius:10px;padding:12px 16px;font-size:19px}
 #note{color:var(--dim);font-size:15px;max-width:68ch}
 @media(min-width:760px){.mid{grid-template-columns:1.6fr 1fr;align-items:end}.low{justify-content:flex-end}}
 </style>
 <main>
+<p id="awake" hidden></p>
 <section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir">&nbsp;</p></div><p id="mp"></p></section>
 <section class="mid">
 <div class="next"><p>Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="addr"></p><p id="words"></p><p id="pos">&nbsp;</p></div>
@@ -60,8 +62,8 @@ const $=id=>document.getElementById(id),E=RoadEngine,hosted=/claude/.test(locati
 const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1],['US 287 north into Lamar','US 287',60,77.5,1],['I-70 east, Burlington','I-70',430,445,1]];
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
 $('gps').hidden=$('w3w').hidden=hosted;
-const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you tap Nearest address or add a key. Addresses without a key come from OpenStreetMap contributors and can be estimates. Keep this screen open while driving.';
-let awake=false,eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
+const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers Baca, Bent, Cheyenne, Crowley, Kiowa, Kit Carson, Otero and Prowers counties. Your location stays on this device unless you tap Nearest address or add a key. Addresses without a key come from OpenStreetMap contributors and can be estimates. Keep this page open while driving.';
+let eng,demo,wkey='',wat=null,wbusy=false,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);$('lim').textContent=f?.limit??'--';
   $('road').textContent=f?f.road:'Finding your road';$('dir').textContent=f?[f.direction,f.county+' County'].filter(Boolean).join(', '):'Covers eight eastern Colorado counties';
@@ -147,13 +149,24 @@ function tick(t){
 }
 $('play').onclick=()=>{playing=!playing;last=null;$('play').textContent=playing?'Pause':'Play'};
 $('route').onchange=e=>{pick(+e.target.value);playing=true;$('play').textContent='Pause'};
+// Keep the screen on while GPS runs. iPhones can refuse until the page has been tapped, and drop it when you leave the page.
+let lock=null,asking=false;
+const awakeNote=()=>{const e=$('awake');e.hidden=watch==null;e.className=lock?'':'warn';e.textContent=lock?'Screen will stay on':navigator.wakeLock?'Tap anywhere to keep the screen on':'This phone cannot keep the screen on from a web page'};
+async function keepOn(){
+  if(watch==null){lock?.release().catch(()=>{});lock=null;awakeNote();return}
+  if(lock||asking||document.hidden||!navigator.wakeLock)return awakeNote();
+  asking=true;
+  try{const l=await navigator.wakeLock.request('screen');lock=l;l.addEventListener('release',()=>{if(lock===l)lock=null;awakeNote();if(watch!=null)setTimeout(keepOn,500)})}catch{}
+  asking=false;if(watch==null&&lock)keepOn();else awakeNote();
+}
+for(const n of ['click','touchend','visibilitychange'])document.addEventListener(n,()=>{if(watch!=null)keepOn()});
 $('gps').onclick=async()=>{
-  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;aat=here=null;$('find').hidden=true;$('words').textContent=$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);return}
+  if(watch!=null){navigator.geolocation.clearWatch(watch);watch=null;last=null;wat=null;prev=null;held=0;aat=here=null;$('find').hidden=true;$('words').textContent=$('addr').textContent='';$('gps').textContent='Use my GPS';$('play').hidden=$('route').hidden=false;pick(0);keepOn();return}
   eng.last=-1;eng.sign=0;show(null,0);$('pos').textContent='';$('find').hidden=false;$('gps').textContent='Stop GPS';$('play').hidden=$('route').hidden=true;
   watch=navigator.geolocation.watchPosition(p=>{const c=p.coords;if(c.accuracy>60)return;$('note').textContent=NOTE;const v=speedOf(p);show(eng.locate(c.latitude,c.longitude,Number.isFinite(c.heading)?c.heading:null,v),v);place(c.latitude,c.longitude);words(c.latitude,c.longitude,v);if(v<5)address(false);else if(aat&&feet(aat,here)>300){aat=null;$('addr').textContent=''}},
     e=>{if(e.code!==1){$('note').textContent='Waiting for a GPS signal.';return}
       $('gps').onclick();demo=null;show(null,0);$('pos').textContent='';$('road').textContent='Location is off';$('dir').textContent='Allow it for this site, then tap Use my GPS';$('note').textContent='On iPhone: Settings, Privacy & Security, Location Services, Safari Websites. Then reload this page.'},{enableHighAccuracy:true,maximumAge:0});
-  const wake=()=>navigator.wakeLock?.request('screen').catch(()=>{});wake();if(!awake){awake=true;for(const n of ['visibilitychange','click'])document.addEventListener(n,()=>{if(!document.hidden&&watch!=null)wake()})}
+  keepOn()
 };
 fetch('roads.json').then(r=>r.json()).then(d=>{eng=new RoadEngine(d);if(hosted)pick(0);else $('gps').onclick();requestAnimationFrame(tick)}).catch(()=>{$('road').textContent='Road data did not load';$('dir').textContent='Reload the page to try again.'});
 }
