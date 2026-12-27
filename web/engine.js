@@ -3,7 +3,7 @@ class RoadEngine{
   static ky=68.99;static cell=.25;static kc=53.76;                // kc only sorts roads into search cells
   static kx(lat){return Math.cos(lat*Math.PI/180)*69.172}
   constructor(data){
-    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;this.head=null;this.word='';
+    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;this.head=null;this.word='';this.rails=[];this.gone=new Set();this.m=0;
     for(const l of data.lines)this.add(l);
   }
   add(l){
@@ -30,7 +30,7 @@ class RoadEngine{
     let f=this.find(lat,lon,course,mph);
     // The direction of travel stays up when stopped, even if the road changes or is lost.
     if(course!=null&&mph>4)this.word=f?.direction||this.compass(course);
-    if(f)f={...f,heading:f.direction||this.word};
+    if(f)f={...f,heading:f.direction||this.word,rail:this.railAt()};
     if(!f||f.limit!=null)return f;
     const n=this.near(lat,lon,mph);return n?{...f,limit:n.v,limitRoad:n.road}:f;
   }
@@ -57,7 +57,7 @@ class RoadEngine{
     if(best.line<0){if(still)return this.held;this.held=null;this.last=-1;this.sign=0;return null}
     const fresh=best.line!==this.last;if(fresh){this.sign=0;this.last=best.line}
     if((moving||fresh)&&Math.abs(best.along)>.3)this.sign=best.along>0?1:-1;
-    const l=this.lines[best.line],m=best.m,ahead=[];
+    const l=this.lines[best.line],m=this.m=best.m,ahead=[];
     if(this.sign)for(const x of this.sign>0?l.x:[...l.x].reverse()){
       const g=(x[0]-m)*this.sign;if(g>.008)ahead.push({name:x[1],miles:g});if(ahead.length===3)break}
     // No direction yet: name the closest cross street either way.
@@ -92,6 +92,23 @@ class RoadEngine{
     if(!this.sign)return'';
     if(l.k==='h')return l.d[this.sign>0?0:1];
     return c==null?'':this.compass(c);
+  }
+  // Guardrail on a highway: the run you are beside or the next one ahead, the one just passed, and those close enough to draw.
+  // rails: one list per highway line of [from, to, side going up the miles, side going down, types, id].
+  railAt(){
+    const all=this.rails[this.last],m=this.m,s=this.sign;if(!all)return null;
+    const list=[];let past=null;
+    for(const r of all){
+      if(this.gone.has(r[5]))continue;
+      const side=s?r[s>0?2:3]:'?';if(!side)continue;
+      const a=s<0?m-r[1]:r[0]-m,b=s<0?m-r[0]:r[1]-m;                     // miles ahead to its start and its end
+      if(!s){const d=Math.max(0,a,-b);if(d<=25)list.push({side,from:d,to:d,kinds:r[4],id:r[5],feet:(r[1]-r[0])*5280});continue}
+      if(b<0){if(b>-.2&&(!past||b>past.b+.012))past={b,items:[{side,kinds:r[4],id:r[5]}]};else if(past&&Math.abs(b-past.b)<=.012)past.items.push({side,kinds:r[4],id:r[5]});continue}
+      if(a<=25)list.push({side,from:Math.max(0,a),to:b,kinds:r[4],id:r[5],feet:(r[1]-r[0])*5280});
+    }
+    list.sort((x,y)=>x.from-y.from||(x.id<y.id?-1:1));
+    const n=list[0],items=!n?[]:!s?[n]:[n,...list.slice(1).filter(x=>x.side!==n.side&&(n.from===0?x.from===0:x.from<n.to+.01)).slice(0,1)];
+    return{miles:n?n.from:null,items,past:past?past.items:[],draw:s?list.filter(x=>x.from<6):[]};
   }
   compass(c){
     return ['Northbound','Eastbound','Southbound','Westbound'][Math.floor((c+45)/90)%4];

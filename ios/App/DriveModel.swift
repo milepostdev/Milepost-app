@@ -17,6 +17,8 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var addressFeet = 0
     var message: String?
     var hello: String?
+    var gone: [String: String] = UserDefaults.standard.dictionary(forKey: "gone") as? [String: String] ?? [:]     // guardrails marked not there
+    var undo: String?
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
     @ObservationIgnored private var looking = false
@@ -38,6 +40,8 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         manager.pausesLocationUpdatesAutomatically = false
         if let url = Bundle.main.url(forResource: "highways", withExtension: "json", subdirectory: "data"), let data = try? Data(contentsOf: url) {
             engine = try? RoadEngine(json: data)
+            if let u = Bundle.main.url(forResource: "rail", withExtension: "json", subdirectory: "data"), let d = try? Data(contentsOf: u) { try? engine?.addRails(json: d) }
+            engine?.gone = Set(gone.keys)
         }
         if engine == nil { message = "Road data is missing from this build." }
         // End anything left over from a previous run.
@@ -56,6 +60,20 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
             running = true
             begin()
         }
+    }
+
+    func notThere(_ i: RailItem) {
+        guard let f = fix, let text = engine?.describe(i, road: f.road, heading: f.heading) else { return }
+        gone[i.id] = text; undo = i.id
+        saveGone()
+        Task { try? await Task.sleep(for: .seconds(8)); if undo == i.id { undo = nil } }
+    }
+    func undoRemove() { if let u = undo { gone[u] = nil; undo = nil; saveGone() } }
+    func putAllBack() { gone = [:]; undo = nil; saveGone() }
+    private func saveGone() {
+        UserDefaults.standard.set(gone, forKey: "gone")
+        engine?.gone = Set(gone.keys)
+        fix?.rail = engine?.railAt()
     }
 
     private func begin() {
@@ -169,6 +187,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     }
     private static func rounded(_ f: RoadFix) -> RoadFix {
         var f = f
+        f.rail = nil                       // not shown on the CarPlay card, so do not spend updates on it
         f.milepost = f.milepost.map { ($0 * 100).rounded(.down) / 100 + 0.0001 }
         f.ahead = f.ahead.prefix(2).map { Crossing(name: $0.name, miles: ($0.miles * 100).rounded() / 100) }
         return f

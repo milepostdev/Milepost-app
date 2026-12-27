@@ -1,6 +1,7 @@
 """Builds the statewide app data from raw/ (made by fetch_roads.py). usage: build_state.py rawdir outdir
 highways.json  every state, US and interstate highway: points with mileposts, limits, counties, cross streets
 t/<x>_<y>.json  local roads by area, a tenth of a degree square
+rail.json      guardrail runs for each highway line, in the same order as highways.json
 index.json     which areas exist and their size in KB"""
 import json,sys,re,math,gzip,os,shutil,collections as C
 import numpy as np, shapely
@@ -94,6 +95,7 @@ for l in lines:
     print('  one-way pair',l['r'],'with',m['r'],m['n'],f'gap {w:.3f} mi, {A:.2f}-{B:.2f} becomes {a:.2f}-{b:.2f}');assert w<.12 and .6<abs(b-a)/(B-A)<1.5
     l['p']=[[v[0],v[1],f(v[2])] for v in l['p']];l['n'],l['d']=m['n'],m['d']
     for k in('s','cr'): l[k]=[[*sorted((round(f(x),3),round(f(y),3))),v] for x,y,v in l[k]]
+    l['fl']=b<a
     if b<a: l['p'].reverse();l['s'].reverse();l['cr'].reverse()
 H=len(lines);print('highway lines',H,'points',sum(len(l['p']) for l in lines))
 # ---- local roads, joined end to end where name and jurisdiction match
@@ -315,10 +317,46 @@ for i,l in enumerate(lines):
         else: o.append([m,{n:k}])
         if k=='h' and 's' not in o[-1][1].values() and (z:=street(j,tom(j,u))) and z!=l['n'] and z not in o[-1][1] and not(i<H and (y:=street(i,m)) and core(y)==core(z)): o[-1][1].setdefault(z,'s')
     l['x']=[[round(m,3),' / '.join(sorted(z,key=lambda n:('hsl'.index(z[n]),'Business' in n or 'Spur' in n,n))[:3 if sum(v=='h' for v in z.values())>1 and 's' in z.values() else 2])] for m,z in o]
+# ---- guardrail. The state surveyed each side in the direction of travel: DIR 5 with rising miles, 6 with falling miles.
+# Runs: [from, to, side when driving up the miles, side when driving down, types, id]. A blank side means it is not on that roadway.
+KIND={'3W':'w','W':'w','CIP':'c','CA':'k','BR':'b','WBR':'b'};gone=set(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'rail_gone.json'))))
+div=C.defaultdict(list)
+for r,a,b,y,op,md,wd in R('divided'):
+    if a is not None and b is not None: div[r].append((a,b,y=='Y',wd or 0))
+def divided(r,m):
+    z=[(y,w) for a,b,y,w in div.get(r,()) if a-.005<=m<=b+.005];return (any(y for y,_ in z),max([w for _,w in z],default=0))
+base=C.defaultdict(list);lost=0
+for g in R('guardrail'):
+    if not g['Begin_Lati'] or not g['End_Latitu']: lost+=1;continue
+    P=[shapely.Point(g[x+'_Long' if x=='Begin' else 'End_Longit']*K39,g['Begin_Lati' if x=='Begin' else 'End_Latitu']*KY) for x in('Begin','End')]
+    c=[(geo[i].distance(P[0])+geo[i].distance(P[1]),i) for i in range(H) if lines[i]['r']==g['ROUTE']]
+    if not c or min(c)[0]>.12: lost+=1;continue
+    i=min(c)[1];q=geo[i];cu=np.concatenate([[0],np.cumsum(np.hypot(*np.diff(shapely.get_coordinates(q),axis=0).T))]);mm=[v[2] for v in lines[i]['p']]
+    a,b=sorted(float(np.interp(q.project(p),cu,mm)) for p in P);b=max(b,a+min(.2,(g['Length'] or 0)/5280))
+    up=(g['DIR']=='5')!=bool(lines[i].get('fl'));base[i,up,'R' if g['LOCATION']=='R' else 'L'].append((a,b,KIND.get(g['Guard_Rail'],'o'),g['ROUTE']+'-'+g['IDGuardrai'],g['RefPt'] or 0))
+runs=C.defaultdict(list)
+for (i,up,side),v in base.items():
+    o=[]
+    for a,b,k,id_,rp in sorted(v):
+        if o and a-o[-1][1]<=.012: o[-1][1]=max(o[-1][1],b);o[-1][2]+=k if k not in o[-1][2] else ''
+        else: o.append([a,b,k,id_+('u' if up else 'd')+side,rp])
+    runs[i]+=[(a,b,up,side,k,id_,rp) for a,b,k,id_,rp in o]
+rails=[];cnt=C.Counter()
+for i in range(H):
+    one=[]
+    for a,b,up,side,k,id_,rp in sorted(runs.get(i,[])):
+        if id_ in gone: continue
+        dv,wd=divided(lines[i]['r'],rp);other=''
+        if not dv: other='L' if side=='R' else 'R'
+        elif side=='L' and set(k)<=set('ck') and not any(u!=up and s=='L' and x<b and y>a for x,y,u,s,*_ in runs[i]): other='L'     # one barrier shared by both roadways
+        one.append([round(a,3),round(b,3),side if up else other,other if up else side,k,id_]);cnt['divided' if dv else 'undivided']+=1
+    rails.append(one)
+print('guardrail runs',sum(map(len,rails)),dict(cnt),'not placed',lost,'ids unique',len({x[5] for r in rails for x in r})==sum(map(len,rails)))
 # ---- write
 shutil.rmtree(out,ignore_errors=True);os.makedirs(out+'/t')
 J=lambda o,f:open(f'{out}/{f}','w').write(json.dumps(o,separators=(',',':'),ensure_ascii=False))
 J(dict(source='Colorado Department of Transportation open data and US Census road names, retrieved 12/26/2026. Local road speed limits from OpenStreetMap contributors, Open Database License, retrieved 12/27/2026',lines=[dict(n=l['n'],k='h',c=l['c'],d=l['d'],p=[[round(a,5),round(b,5),round(m,3)+0] for a,b,m in l['p']],s=l['s'],cr=l['cr'],a=l['a'],x=l['x']) for l in lines[:H]]),'highways.json')
+J(dict(source='Colorado Department of Transportation guardrail inventory, surveyed 2017, CC BY-SA 4.0, merged into runs',rails=rails),'rail.json')
 T=C.defaultdict(list)
 for i in range(H,len(lines)):
     s=set()
@@ -338,6 +376,7 @@ for (x,y),ii in T.items():
     J(dict(names=list(N),lines=L),f't/{x}_{y}.json');idx[f'{x}_{y}']=round(os.path.getsize(f'{out}/t/{x}_{y}.json')/1000)+1
 import hashlib
 h=hashlib.md5(open(out+'/highways.json','rb').read())
+h.update(open(out+'/rail.json','rb').read())
 for k in sorted(idx): h.update(open(f'{out}/t/{k}.json','rb').read())
 J(dict(v=h.hexdigest()[:8],t=idx),'index.json')
 print('tiles',len(idx),'MB',sum(idx.values())/1000,'largest KB',sorted(idx.values())[-5:],'highways KB',os.path.getsize(out+'/highways.json')//1000,'gz',len(gzip.compress(open(out+'/highways.json','rb').read()))//1000)

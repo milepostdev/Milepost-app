@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Shown each time the app is launched. It does not come back while the app stays open in the background.
-private let disclaimer = "Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk."
+private let disclaimer = "Not an official source. Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, guardrails, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk."
 
 struct DriveView: View {
     @State private var agreed = false
@@ -17,9 +17,18 @@ struct DriveView: View {
                 Spacer(minLength: 0)
                 if let m = drive.message { Text(m).font(.callout).foregroundStyle(.orange) }
                 bottom
+                if let r = drive.fix?.rail { guardrail(r) }
                 Button(drive.running ? "End drive" : "Start drive") { drive.running ? drive.stop() : drive.start() }
                     .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 60)
                     .foregroundStyle(.white).background(drive.running ? Color(white: 0.3) : .guide, in: .rect(cornerRadius: 14))
+                if !drive.gone.isEmpty {
+                    HStack {
+                        Text("Guardrails marked not there: \(drive.gone.count), on this phone only")
+                        Spacer()
+                        ShareLink("Send list", item: "Milepost guardrails not there:\n" + drive.gone.values.sorted().joined(separator: "\n"))
+                        Button("Put back") { drive.putAllBack() }
+                    }.font(.footnote)
+                }
                 Text(disclaimer)
                     .font(.footnote).foregroundStyle(.secondary)
             }
@@ -89,6 +98,42 @@ struct DriveView: View {
                 Text(String(format: "%.6f, %.6f", c.latitude, c.longitude)).monospacedDigit()
             }.font(.callout.bold()).textSelection(.enabled)
         }
+    }
+
+    private static let side = ["R": "right", "L": "left"]
+    private static let kinds: [Character: String] = ["w": "steel", "c": "concrete", "k": "cable", "b": "bridge rail", "o": "type not listed"]
+
+    private func guardrail(_ r: Rail) -> some View {
+        let n = r.items.first
+        let now = r.miles == 0 && n?.side != "?"
+        let old = !now && !r.past.isEmpty
+        let target = (old ? r.past : r.items).filter { $0.side != "?" }.sorted { $0.side < $1.side }
+        var kinds: [String] = []
+        for c in r.items.flatMap({ Array($0.kinds) }) { if let k = Self.kinds[c], !kinds.contains(k) { kinds.append(k) } }
+        let feet = max(10, Int(((r.items.map(\.feet).max() ?? 0) / 10).rounded()) * 10)
+        let title = n == nil ? "No guardrail listed ahead" : n!.side == "?" ? "Nearest guardrail"
+            : r.items.count > 1 ? "Guardrail on both sides" : "Guardrail on " + (Self.side[n!.side] ?? "")
+        return HStack(alignment: .center, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.title3.bold())
+                if let m = r.miles { Text(now ? "Beside you now" : RoadEngine.distance(m)).font(.system(size: 32, weight: .heavy)).monospacedDigit() }
+                if n != nil { Text(kinds.joined(separator: " and ") + ", \(feet) ft long").font(.callout).opacity(0.8) }
+            }
+            Spacer(minLength: 0)
+            VStack(spacing: 8) {
+                if drive.undo != nil { Button("Undo remove") { drive.undoRemove() } } else {
+                    ForEach(target, id: \.id) { i in
+                        Button(notThere(i, old: old, two: target.count > 1)) { drive.notThere(i) }
+                    }
+                }
+            }.font(.body.bold()).buttonStyle(.bordered).controlSize(.large)
+        }
+        .foregroundStyle(now ? Color.white : .primary).tint(now ? .white : .primary)
+        .padding(12).background(now ? Color(red: 0.11, green: 0.31, blue: 0.57) : Color.secondary.opacity(0.15), in: .rect(cornerRadius: 14))
+    }
+    private func notThere(_ i: RailItem, old: Bool, two: Bool) -> String {
+        let s = Self.side[i.side] ?? ""
+        return old ? (two ? "Last one, \(s) not there" : "Last one not there") : two ? s.capitalized + " not there" : "Not there"
     }
 
     private var empty: some View {

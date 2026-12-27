@@ -1,6 +1,7 @@
 import Foundation
 let e = try RoadEngine(json: Data(contentsOf: URL(fileURLWithPath: "data/highways.json")))
 for f in try FileManager.default.contentsOfDirectory(atPath: "data/t").sorted() { try e.addArea(json: Data(contentsOf: URL(fileURLWithPath: "data/t/" + f))) }
+try e.addRails(json: Data(contentsOf: URL(fileURLWithPath: "data/rail.json")))
 var out: [String] = []; var n = 0, ok = 0
 let t = Date()
 for r in try String(contentsOfFile: "drives.txt", encoding: .utf8).split(separator: "\n") {
@@ -11,6 +12,13 @@ for r in try String(contentsOfFile: "drives.txt", encoding: .utf8).split(separat
     let d = { (x: Double) in String(format: "%.3f", x) }
     guard let g = f else { out.append("none"); continue }
     var c: [String] = [g.road, g.aka, g.direction, g.heading]
+    if let r = g.rail {
+        var w: [String] = [r.miles.map(d) ?? ""]
+        for i in r.items { w.append(i.side + i.id + String(Int(i.feet.rounded()))) }
+        w.append("p")
+        for i in r.past { w.append(i.side + i.id) }
+        c.append(w.joined(separator: ","))
+    } else { c.append("none") }
     c.append(g.milepost.map(d) ?? "-"); c.append(g.limit.map { String($0) } ?? "-"); c.append(g.limitRoad); c.append(g.county)
     for a in g.ahead { c.append(a.name + "@" + d(a.miles)) }
     out.append(c.joined(separator: "|"))
