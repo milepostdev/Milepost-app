@@ -13,6 +13,7 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var coordinate: CLLocationCoordinate2D?
     var address: String?
     var addressFeet = 0
+    var message: String?
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
     @ObservationIgnored private var looking = false
