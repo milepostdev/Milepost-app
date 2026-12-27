@@ -22,11 +22,10 @@ struct DriveView: View {
                     .font(.title2.bold()).frame(maxWidth: .infinity, minHeight: 60)
                     .foregroundStyle(.white).background(drive.running ? Color(white: 0.3) : .guide, in: .rect(cornerRadius: 14))
                 if !drive.gone.isEmpty {
-                    HStack {
-                        Text("Guardrails marked not there: \(drive.gone.count), on this phone only")
-                        Spacer()
-                        ShareLink("Send list", item: "Milepost guardrails not there:\n" + drive.gone.values.sorted().joined(separator: "\n"))
-                        Button("Put back") { drive.putAllBack() }
+                    DisclosureGroup(drive.goneNote) {
+                        ForEach(drive.gone.prefix(30)) { g in
+                            HStack { Text(g.words); Spacer(); Button("Put back") { drive.putBack(g.id) }.buttonStyle(.bordered) }
+                        }
                     }.font(.footnote)
                 }
                 Text(disclaimer)
@@ -121,7 +120,9 @@ struct DriveView: View {
             }
             Spacer(minLength: 0)
             VStack(spacing: 8) {
-                if drive.undo != nil { Button("Undo remove") { drive.undoRemove() } } else {
+                if drive.undo != nil { Button("Undo remove") { drive.undoRemove() } }
+                else if drive.armed != nil { Button("Tap again to remove") { drive.confirmRemove() } }
+                else {
                     ForEach(target, id: \.id) { i in
                         Button(notThere(i, old: old, two: target.count > 1)) { drive.notThere(i) }
                     }

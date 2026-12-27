@@ -1,0 +1,16 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "gone": {
+      ".read": true,
+      "$id": {
+        ".write": true,
+        ".validate": "$id.matches(/^[0-9][0-9][0-9][A-Z]-[0-9A-Za-z-]+[ud][RL]$/) && $id.length < 30 && newData.hasChildren(['t', 'x'])",
+        "t": { ".validate": "newData.val() == now" },
+        "x": { ".validate": "newData.isString() && newData.val().length < 160" },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

@@ -38,6 +38,7 @@ svg{display:block;width:100%;height:112px}
 .limit{background:var(--plate);color:#000;border-radius:10px;width:112px;padding:12px 0 6px;text-align:center;box-shadow:0 0 0 1px var(--line),inset 0 0 0 4px var(--plate),inset 0 0 0 7px #000;font-weight:900;font-size:19px;line-height:1.05}
 #rail{border-top:2px solid var(--line);border-bottom:2px solid var(--line);padding-block:12px;display:flex;gap:10px 16px;align-items:center;justify-content:space-between;flex-wrap:wrap}
 #rail>div:first-child{flex:1 1 190px}#rt{font-size:21px;font-weight:900;line-height:1.15}#rd{font-size:clamp(28px,8vw,40px);font-weight:900;line-height:1.1;font-variant-numeric:tabular-nums}#rk{color:var(--dim);font-size:16px}#rk:empty,#rd:empty{display:none}
+#gl p{display:flex;gap:12px;align-items:center;justify-content:space-between;padding-block:6px;border-top:1px solid var(--line)}#gl button{flex:none}
 #rb{display:flex;gap:8px;flex-wrap:wrap}#rb button{min-height:56px}#rail.now{background:#1d4f91;color:#fff;border-color:#1d4f91;margin-inline:-14px;padding-inline:14px;border-radius:14px}#rail.now #rk{color:#fff}
 #limr{width:112px;text-align:center;font-size:17px;font-weight:700;line-height:1.15;padding-top:6px}#limr:empty{display:none}
 .limit b{display:block;font-size:62px;line-height:1.05}
@@ -68,7 +69,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <p>Better addresses (optional). The app works without this. A free ArcGIS key gives more exact house numbers. Get one at <a href="https://location.arcgis.com/pricing/">location.arcgis.com</a>, then paste it here. It stays on this phone.</p>
 <form id="key"><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove</button></form>
 <p id="kmsg" role="status"></p>
-<p id="gn"></p><div class="ctl"><button type="button" id="gsend">Send removed list</button><button type="button" id="gback">Put all back</button></div></section>
+<p id="gn"></p><div id="gl"></div></section>
 <p id="note"></p>
 <footer><p><strong>Not an official source.</strong> Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, guardrails, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.</p></footer>
 <button class="main" id="fresh">Refresh</button>
@@ -80,7 +81,7 @@ const $=id=>document.getElementById(id),E=RoadEngine,hosted=/claude/.test(locati
 const DEMOS=[['US 50 east, Rocky Ford to La Junta','US 50',366,381,1],['US 50 west, Las Animas to La Junta','US 50',398,379,-1],['CO 109 north into La Junta','CO 109',50,58.4,1],['CO 71 north to Ordway','CO 71',16.3,29,1],['CO 96 east, Crowley to Ordway','CO 96',96,105.7,1],['US 287 north into Lamar','US 287',60,77.5,1],['I-70 east, Burlington','I-70',430,445,1]];
 $('route').innerHTML=DEMOS.map((d,i)=>`<option value="${i}">Demo: ${d[0]}</option>`).join('');
 $('gps').hidden=$('keys').hidden=hosted;
-const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Highway limits come from the state. Guardrails are on state highways only, from a state survey done in 2017, so some have changed. Local street limits come from \u00a9 OpenStreetMap contributors and many streets have none listed. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
+const NOTE=$('note').textContent=hosted?'Simulated drive on real state road data. Not using your location.':'Covers all of Colorado. Local roads load for the area around you. Your location stays on this device unless you turn on addresses. Highway limits come from the state. Guardrails are on state highways only, from a state survey done in 2017, so some have changed. Marking one not there shares only that guardrail, nothing about you. Local street limits come from \u00a9 OpenStreetMap contributors and many streets have none listed. Addresses come from OpenStreetMap, or ArcGIS with a key, and can be estimates. Keep this page open while driving.';
 let eng,demo,here=null,playing=true,watch=null,last=null;
 function show(f,mph){
   shown=[f,mph];
@@ -92,26 +93,54 @@ function show(f,mph){
 }
 // Guardrail: the run beside you or the next one, and a button to take out one that is not there. Taken out on this phone only.
 const KINDS={w:'steel',c:'concrete',k:'cable',b:'bridge rail',o:'type not listed'},SIDE={R:'right',L:'left'};
-let gone={},undo=null,shown=null,rkey='';try{gone=JSON.parse(localStorage.getItem('gone'))||{}}catch{}
-function saveGone(){try{localStorage.setItem('gone',JSON.stringify(gone))}catch{}if(eng)eng.gone=new Set(Object.keys(gone));const n=Object.keys(gone).length;$('gn').textContent='Guardrails you marked not there: '+n+'. They are removed on this phone only. Send the list so they can be removed for everyone.';$('gsend').disabled=$('gback').disabled=!n;if(shown){if(shown[0])shown[0]={...shown[0],rail:eng?.railAt()};show(...shown)}}
+// all: what everyone has removed. send: this phone's changes not delivered yet, words to remove or null to put back.
+// With no shared list set up in shared.json, changes stay on this phone.
+let all={},send={},undo=null,arm=null,shown=null,rkey='',DB='',busy=false;
+const load=(k)=>{try{return JSON.parse(localStorage.getItem(k))||{}}catch{return{}}},keep=()=>{try{localStorage.setItem('goneAll',JSON.stringify(all));localStorage.setItem('goneSend',JSON.stringify(send))}catch{}};
+all=load('goneAll');send=load('goneSend');
+for(const [k,v] of Object.entries(load('gone')))if(!(k in send))send[k]=v;               // from before the list was shared
+try{localStorage.removeItem('gone')}catch{}
+const removed=()=>{const o={...all};for(const k in send)if(send[k]==null)delete o[k];else o[k]={x:send[k],t:Date.now()};return o};
+function saveGone(){
+  keep();const o=removed(),ids=Object.keys(o).sort((a,b)=>o[b].t-o[a].t),wait=Object.keys(send).length;if(eng)eng.gone=new Set(ids);
+  $('gn').textContent='Guardrails removed: '+ids.length+'. '+(DB?'Shared with everyone who uses Milepost.'+(wait?' '+wait+' waiting for signal.':''):'On this phone only for now.');
+  $('gl').replaceChildren(...ids.slice(0,30).map(id=>{const d=document.createElement('p'),t=document.createElement('span'),e=document.createElement('button');t.textContent=o[id].x.replace(/, [^,]*$/,'');e.type='button';e.textContent='Put back';e.onclick=()=>{change(id,null)};d.append(t,e);return d}));
+  if(shown){if(shown[0])shown[0]={...shown[0],rail:eng?.railAt()};show(...shown)}
+}
+function change(id,x){if((x==null)===!(id in all))delete send[id];else send[id]=x;saveGone();setTimeout(sync,x==null?0:8500)}
+// Sends this phone's changes, then reads everyone's. Runs at start, after a change, every five minutes and when signal returns.
+async function sync(){
+  if(!DB||busy||document.hidden)return;busy=true;
+  try{
+    for(const [id,x] of Object.entries(send)){
+      if(undo?.id===id)continue;                                       // still time to undo
+      const r=await fetch(DB+'/gone/'+id+'.json',x==null?{method:'DELETE'}:{method:'PUT',body:JSON.stringify({t:{'.sv':'timestamp'},x})});
+      if(r.ok||r.status===400||r.status===401){if(send[id]===x)delete send[id];if(r.ok){if(x==null)delete all[id];else all[id]={x,t:Date.now()}}}else throw r.status;
+    }
+    const r=await fetch(DB+'/gone.json',{cache:'no-store'});if(r.ok)all=await r.json()||{};
+  }catch{}
+  busy=false;saveGone();
+}
+addEventListener('online',()=>sync());setInterval(()=>sync(),3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
+fetch('shared.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{DB=d.db||'';saveGone();sync()}).catch(()=>{});
 function rail(f){
   const r=f?.rail,box=$('rail');box.hidden=!r;if(!r){rkey='';return}
   const n=r.items[0],now=n&&r.miles===0&&n.side!=='?',old=!now&&r.past.length>0,t=(now||!old?r.items:r.past).filter(i=>i.side!=='?').sort((a,b)=>a.side<b.side?-1:1);box.className=now?'now':'';
   $('rt').textContent=!n?'No guardrail listed ahead':n.side==='?'?'Nearest guardrail':r.items.length>1?'Guardrail on both sides':'Guardrail on '+SIDE[n.side];
   $('rd').textContent=!n?'':now?'Beside you now':E.distance(r.miles);
   $('rk').textContent=!n?'':[...new Set(r.items.flatMap(i=>[...i.kinds]))].map(k=>KINDS[k]).join(' and ')+', '+Math.max(10,Math.round(Math.max(...r.items.map(i=>i.feet))/10)*10)+' ft long';
-  const key=undo?'u'+undo.t:t.map(i=>i.id).join()+old;if(key===rkey)return;rkey=key;
+  const key=undo?'u'+undo.t:arm?'a'+arm.t:t.map(i=>i.id).join()+old;if(key===rkey)return;rkey=key;
   const b=(label,go)=>{const e=document.createElement('button');e.textContent=label;e.onclick=go;return e};
-  $('rb').replaceChildren(...(undo?[b('Undo remove',()=>{delete gone[undo.id];clearTimeout(undo.k);undo=null;saveGone()})]:t.map(i=>b((old?'Last one':'')+(t.length>1?(old?', ':'')+(old?SIDE[i.side]:SIDE[i.side][0].toUpperCase()+SIDE[i.side].slice(1)):'')+(old||t.length>1?' not there':'Not there'),()=>{
-    const q=eng.rails[eng.last]?.find(x=>x[5]===i.id);if(!q)return;
-    gone[i.id]=f.road+', mile '+q[0].toFixed(2)+' to '+q[1].toFixed(2)+(SIDE[i.side]?', '+SIDE[i.side]+' side going '+(f.heading||'').toLowerCase():'')+', '+i.id;
-    clearTimeout(undo?.k);undo={id:i.id,t:Date.now(),k:setTimeout(()=>{undo=null;if(shown)show(...shown)},8000)};saveGone()}))));
+  const cap=x=>x[0].toUpperCase()+x.slice(1),name=i=>old?'Last one'+(t.length>1?', '+SIDE[i.side]:'')+' not there':t.length>1?cap(SIDE[i.side])+' not there':'Not there';
+  const redraw=()=>{if(shown)show(...shown)};
+  // Two taps to remove. The second stays tied to the same guardrail even if you have driven on.
+  $('rb').replaceChildren(...(undo?[b('Undo remove',()=>{const id=undo.id;clearTimeout(undo.k);undo=null;change(id,null)})]
+    :arm?[b('Tap again to remove',()=>{const {id,x}=arm;clearTimeout(arm.k);arm=null;undo={id,t:Date.now(),k:setTimeout(()=>{undo=null;redraw()},8000)};change(id,x)})]
+    :t.map(i=>b(name(i),()=>{
+      const q=eng.rails[eng.last]?.find(x=>x[5]===i.id);if(!q)return;
+      arm={id:i.id,t:Date.now(),k:setTimeout(()=>{arm=null;redraw()},6000),x:f.road+', mile '+q[0].toFixed(2)+' to '+q[1].toFixed(2)+(SIDE[i.side]?', '+SIDE[i.side]+' side going '+(f.heading||'').toLowerCase():'')+', '+i.id};redraw();
+    }))));
 }
-// Refresh gets the newest version, not the phone's saved copy.
-if(/[?&]r=/.test(location.search))try{history.replaceState(null,'',location.pathname)}catch{}
-$('fresh').onclick=()=>{$('fresh').textContent='Refreshing';const u=location.pathname;if(hosted)location.reload();else location.replace(u+'?r='+Date.now())};
-$('gback').onclick=()=>{gone={};saveGone()};
-$('gsend').onclick=async()=>{const text='Milepost guardrails not there:\n'+Object.values(gone).join('\n');try{if(navigator.share)await navigator.share({text});else{await navigator.clipboard.writeText(text);$('gn').textContent='List copied. Paste it into a message.'}}catch{}};
 // Phones leave speed out of a reading when parked, and now and then while driving. Work it out from distance covered,
 // but only count a move bigger than GPS drift. Drift around a parked car reads as zero.
 let prev=null,held=0;

@@ -17,7 +17,12 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
     var addressFeet = 0
     var message: String?
     var hello: String?
-    var gone: [String: String] = UserDefaults.standard.dictionary(forKey: "gone") as? [String: String] ?? [:]     // guardrails marked not there
+    struct Gone: Identifiable { var id: String, words: String }
+    var gone: [Gone] = []                              // guardrails marked not there, newest first
+    var goneNote = ""
+    struct Armed: Equatable { var id: String, words: String }
+    var armed: Armed?                                  // first of the two taps
+    @ObservationIgnored private let list = RemovedRails()
     var undo: String?
     @ObservationIgnored private var lookedUp: CLLocation?
     @ObservationIgnored private var addressAt: CLLocation?
@@ -41,8 +46,9 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         if let url = Bundle.main.url(forResource: "highways", withExtension: "json", subdirectory: "data"), let data = try? Data(contentsOf: url) {
             engine = try? RoadEngine(json: data)
             if let u = Bundle.main.url(forResource: "rail", withExtension: "json", subdirectory: "data"), let d = try? Data(contentsOf: u) { try? engine?.addRails(json: d) }
-            engine?.gone = Set(gone.keys)
         }
+        list.changed = { [weak self] in self?.readList() }
+        readList()
         if engine == nil { message = "Road data is missing from this build." }
         // End anything left over from a previous run.
         Task { for a in Activity<DriveAttributes>.activities { await a.end(nil, dismissalPolicy: .immediate) } }
@@ -62,17 +68,26 @@ final class DriveModel: NSObject, CLLocationManagerDelegate {
         }
     }
 
+    /// First tap. The second stays tied to the same guardrail even if you have driven on.
     func notThere(_ i: RailItem) {
-        guard let f = fix, let text = engine?.describe(i, road: f.road, heading: f.heading) else { return }
-        gone[i.id] = text; undo = i.id
-        saveGone()
-        Task { try? await Task.sleep(for: .seconds(8)); if undo == i.id { undo = nil } }
+        guard let f = fix, let words = engine?.describe(i, road: f.road, heading: f.heading) else { return }
+        let a = Armed(id: i.id, words: words)
+        armed = a
+        Task { try? await Task.sleep(for: .seconds(6)); if armed == a { armed = nil } }
     }
-    func undoRemove() { if let u = undo { gone[u] = nil; undo = nil; saveGone() } }
-    func putAllBack() { gone = [:]; undo = nil; saveGone() }
-    private func saveGone() {
-        UserDefaults.standard.set(gone, forKey: "gone")
-        engine?.gone = Set(gone.keys)
+    func confirmRemove() {
+        guard let a = armed else { return }
+        armed = nil; undo = a.id; list.holding = a.id
+        list.change(a.id, to: a.words)
+        Task { try? await Task.sleep(for: .seconds(8)); if undo == a.id { undo = nil; list.holding = nil } }
+    }
+    func undoRemove() { if let u = undo { undo = nil; list.holding = nil; list.change(u, to: nil) } }
+    func putBack(_ id: String) { list.change(id, to: nil) }
+    private func readList() {
+        let r = list.removed
+        engine?.gone = Set(r.keys)
+        gone = r.sorted { $0.value.t > $1.value.t }.map { Gone(id: $0.key, words: $0.value.x.components(separatedBy: ", ").dropLast().joined(separator: ", ")) }
+        goneNote = "Guardrails removed: \(gone.count). " + (list.shared ? "Shared with everyone who uses Milepost." + (list.send.isEmpty ? "" : " \(list.send.count) waiting for signal.") : "On this phone only for now.")
         fix?.rail = engine?.railAt()
     }
 
