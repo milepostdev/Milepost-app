@@ -20,6 +20,7 @@ public struct RoadFix: Codable, Hashable, Sendable {
     public var direction: String      // "Eastbound", or "" until moving
     public var milepost: Double?
     public var limit: Int?
+    public var heading = ""           // direction to show: the last one stays up when stopped
     public var limitRoad = ""         // set when the limit belongs to a nearby road instead
     public var county: String
     public var ahead: [Crossing]      // nearest first, at most three
@@ -47,6 +48,9 @@ public final class RoadEngine {
     var grid: [Int: [Seg]] = [:]
     private var lastLine = -1, sign = 0.0, held: RoadFix?, heldAt = (0.0, 0.0)
     private var lastLimit: (hit: PostedLimit, lat: Double, lon: Double)?
+    private var head: Double?                          // compass course when last moving
+    /// The last direction of travel, kept while stopped.
+    public private(set) var word = ""
     private var nearAt: (lat: Double, lon: Double, hit: PostedLimit?)?
 
     public init(json: Data) throws {
@@ -115,7 +119,14 @@ public final class RoadEngine {
 
     /// course: degrees clockwise from north, nil when unknown. mph: current speed.
     public func locate(lat: Double, lon: Double, course: Double?, mph: Double) -> RoadFix? {
-        guard var f = find(lat: lat, lon: lon, course: course, mph: mph) else { return nil }
+        let found = find(lat: lat, lon: lon, course: course, mph: mph)
+        // The direction of travel stays up when stopped, even if the road changes or is lost.
+        if let c = course, mph > 4 {
+            let d = found?.direction ?? ""
+            word = d.isEmpty ? Self.compass(c) : d
+        }
+        guard var f = found else { return nil }
+        f.heading = f.direction.isEmpty ? word : f.direction
         if f.limit == nil, let n = nearLimit(lat: lat, lon: lon, mph: mph) { f.limit = n.mph; f.limitRoad = n.road }
         return f
     }
@@ -123,7 +134,8 @@ public final class RoadEngine {
         let kx = Self.kx(lat), px = lon * kx, py = lat * Self.ky
         let c = Self.cellOf([lon, lat])
         let moving = course != nil && mph > 4
-        let rad = (course ?? 0) * .pi / 180, hx = sin(rad), hy = cos(rad)
+        if moving { head = course }
+        let way = head, rad = (way ?? 0) * .pi / 180, hx = sin(rad), hy = cos(rad)
         // Stopped: stay on the road you were driving, so GPS drift cannot switch roads or lose your direction.
         let still = mph <= 4 && held != nil
         if still, hypot((lon - heldAt.0) * kx, (lat - heldAt.1) * Self.ky) < 0.03 { return held }
@@ -141,7 +153,7 @@ public final class RoadEngine {
                     let ex = ax + t * dx - px, ey = ay + t * dy - py
                     let off = (ex * ex + ey * ey).squareRoot()
                     if off > 0.06 { continue }
-                    let along = moving ? (dx * hx + dy * hy) / len : 0
+                    let along = way != nil ? (dx * hx + dy * hy) / len : 0
                     var score = off
                     if moving { score += 0.05 * (1 - abs(along)) }
                     if s.line == lastLine { score -= 0.012 }     // stay on the road you are on
@@ -154,8 +166,9 @@ public final class RoadEngine {
             if still { return held }
             held = nil; lastLine = -1; sign = 0; return nil
         }
-        if best.line != lastLine { sign = 0; lastLine = best.line }
-        if moving && abs(best.along) > 0.3 { sign = best.along > 0 ? 1 : -1 }
+        let fresh = best.line != lastLine
+        if fresh { sign = 0; lastLine = best.line }
+        if (moving || fresh) && abs(best.along) > 0.3 { sign = best.along > 0 ? 1 : -1 }
         let l = lines[best.line], m = best.m
         var ahead: [Crossing] = []
         if sign != 0 {
@@ -170,14 +183,14 @@ public final class RoadEngine {
         let own = l.limits.first { m >= $0[0] && m <= $0[1] }.map { Int($0[2]) }
         if let own { lastLimit = (PostedLimit(mph: own, road: l.name), lat, lon) }
         let county = l.counties.first { m >= $0.0 && m <= $0.1 }?.2 ?? l.county
-        let fix = RoadFix(road: l.name, aka: l.aka.first { m >= $0.0 && m <= $0.1 }?.2 ?? "", isHighway: l.highway, direction: direction(l, course: course),
+        let fix = RoadFix(road: l.name, aka: l.aka.first { m >= $0.0 && m <= $0.1 }?.2 ?? "", isHighway: l.highway, direction: direction(l, course: way),
                        milepost: l.highway ? m : nil, limit: own, county: county, ahead: ahead)
         if moving { held = fix; heldAt = (lon, lat) }
         return fix
     }
 
     /// Clears what is remembered from the last drive.
-    public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil; nearAt = nil }
+    public func forget() { lastLine = -1; sign = 0; held = nil; lastLimit = nil; nearAt = nil; head = nil; word = "" }
 
     /// At 10 mph or less on a road with no listed limit: the road just driven if it is within a quarter mile,
     /// otherwise the closest road with a listed limit within two miles. Always says which road the limit belongs to.
@@ -210,8 +223,10 @@ public final class RoadEngine {
     private func direction(_ l: Line, course: Double?) -> String {
         guard sign != 0 else { return "" }
         if l.highway, l.signed.count == 2 { return l.signed[sign > 0 ? 0 : 1] }
-        guard let c = course else { return "" }
-        return ["Northbound", "Eastbound", "Southbound", "Westbound"][Int(((c + 45) / 90).rounded(.down)) % 4]
+        return course.map(Self.compass) ?? ""
+    }
+    static func compass(_ c: Double) -> String {
+        ["Northbound", "Eastbound", "Southbound", "Westbound"][Int(((c + 45) / 90).rounded(.down)) % 4]
     }
 
     /// "350 ft" close in, "1.4 mi" farther out.

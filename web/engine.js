@@ -3,7 +3,7 @@ class RoadEngine{
   static ky=68.99;static cell=.25;static kc=53.76;                // kc only sorts roads into search cells
   static kx(lat){return Math.cos(lat*Math.PI/180)*69.172}
   constructor(data){
-    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;
+    this.lines=[];this.grid=new Map();this.ids=new Set();this.last=-1;this.sign=0;this.held=null;this.limit=null;this.nearAt=null;this.head=null;this.word='';
     for(const l of data.lines)this.add(l);
   }
   add(l){
@@ -27,12 +27,17 @@ class RoadEngine{
   }
   cellOf(p){return[Math.floor(p[0]*RoadEngine.kc/RoadEngine.cell),Math.floor(p[1]*RoadEngine.ky/RoadEngine.cell)]}
   locate(lat,lon,course,mph){
-    const f=this.find(lat,lon,course,mph);if(!f||f.limit!=null)return f;
+    let f=this.find(lat,lon,course,mph);
+    // The direction of travel stays up when stopped, even if the road changes or is lost.
+    if(course!=null&&mph>4)this.word=f?.direction||this.compass(course);
+    if(f)f={...f,heading:f.direction||this.word};
+    if(!f||f.limit!=null)return f;
     const n=this.near(lat,lon,mph);return n?{...f,limit:n.v,limitRoad:n.road}:f;
   }
   find(lat,lon,course,mph){
     const ky=RoadEngine.ky,kx=RoadEngine.kx(lat),px=lon*kx,py=lat*ky,c=this.cellOf([lon,lat]);
-    const moving=course!=null&&mph>4,r=(course||0)*Math.PI/180,hx=Math.sin(r),hy=Math.cos(r);
+    const moving=course!=null&&mph>4;if(moving)this.head=course;
+    const way=this.head,r=(way||0)*Math.PI/180,hx=Math.sin(r),hy=Math.cos(r);
     let best={score:Infinity,line:-1};
     // Stopped: stay on the road you were driving, so GPS drift cannot switch roads or lose your direction.
     const still=mph<=4&&this.held!=null;
@@ -43,15 +48,15 @@ class RoadEngine{
       if(!len)continue;
       const t=Math.max(0,Math.min(1,((px-ax)*dx+(py-ay)*dy)/(len*len))),ex=ax+t*dx-px,ey=ay+t*dy-py,off=Math.sqrt(ex*ex+ey*ey);
       if(off>.06)continue;
-      const along=moving?(dx*hx+dy*hy)/len:0;let score=off;
+      const along=way!=null?(dx*hx+dy*hy)/len:0;let score=off;
       if(moving)score+=.05*(1-Math.abs(along));
       if(li===this.last)score-=.012;
       if(l.k==='h')score-=.004;
       if(score<best.score)best={score,line:li,m:a[2]+t*(b[2]-a[2]),along};
     }
     if(best.line<0){if(still)return this.held;this.held=null;this.last=-1;this.sign=0;return null}
-    if(best.line!==this.last){this.sign=0;this.last=best.line}
-    if(moving&&Math.abs(best.along)>.3)this.sign=best.along>0?1:-1;
+    const fresh=best.line!==this.last;if(fresh){this.sign=0;this.last=best.line}
+    if((moving||fresh)&&Math.abs(best.along)>.3)this.sign=best.along>0?1:-1;
     const l=this.lines[best.line],m=best.m,ahead=[];
     if(this.sign)for(const x of this.sign>0?l.x:[...l.x].reverse()){
       const g=(x[0]-m)*this.sign;if(g>.008)ahead.push({name:x[1],miles:g});if(ahead.length===3)break}
@@ -59,7 +64,7 @@ class RoadEngine{
     else{let n=null;for(const x of l.x)if(!n||Math.abs(x[0]-m)<Math.abs(n[0]-m))n=x;if(n)ahead.push({name:n[1],miles:Math.abs(n[0]-m)})}
     const at=q=>(q||[]).find(z=>m>=z[0]&&m<=z[1]);
     const own=at(l.s)?.[2]??null;if(own!=null)this.limit={v:own,lat,lon,road:l.n};
-    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,course),milepost:l.k==='h'?m:null,limit:own,limitRoad:'',county:at(l.cr)?.[2]??l.c,ahead};
+    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,way),milepost:l.k==='h'?m:null,limit:own,limitRoad:'',county:at(l.cr)?.[2]??l.c,ahead};
     if(moving){this.held=f;this.at=[lon,lat]}
     return f;
   }
@@ -86,7 +91,10 @@ class RoadEngine{
   dir(l,c){
     if(!this.sign)return'';
     if(l.k==='h')return l.d[this.sign>0?0:1];
-    return c==null?'':['Northbound','Eastbound','Southbound','Westbound'][Math.floor((c+45)/90)%4];
+    return c==null?'':this.compass(c);
+  }
+  compass(c){
+    return ['Northbound','Eastbound','Southbound','Westbound'][Math.floor((c+45)/90)%4];
   }
   static distance(mi){return mi<.19?Math.max(50,Math.round(mi*5280/50)*50)+' ft':mi<9.95?mi.toFixed(1)+' mi':mi.toFixed(0)+' mi'}
 }
