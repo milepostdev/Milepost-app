@@ -21,7 +21,8 @@ h1,p,h2{margin:0}
 .next p:first-child{color:var(--dim);font-size:19px}
 #street{font-size:clamp(46px,14vw,92px);line-height:1;font-weight:900;overflow-wrap:break-word;min-height:1em}
 #pos{font-size:18px;font-weight:700;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
-#addr:empty{display:none}
+#addr:empty,#passed:empty{display:none}
+#passed{color:var(--dim);font-size:19px;font-weight:700;overflow-wrap:anywhere}
 #addr{font-size:18px;font-weight:700;overflow-wrap:anywhere}
 #addr small{display:block;color:var(--dim);font-size:15px;font-weight:500}
 #set{border:2px solid var(--line);border-radius:14px;padding:16px;display:grid;gap:12px;font-size:16px}#set h2{font-size:22px}#set a{color:inherit}#set p{max-width:62ch}#kmsg{color:var(--dim)}
@@ -62,7 +63,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <p id="awake" hidden></p>
 <section class="sign"><div><h1 id="road">Loading roads</h1><p id="dir"><b id="way"></b><span id="cty">&nbsp;</span></p></div><p id="mp"></p></section>
 <section class="mid">
-<div class="next"><p id="nlab">Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="addr"></p><p id="pos">&nbsp;</p></div>
+<div class="next"><p id="nlab">Next cross street</p><h2 id="street">&nbsp;</h2><p id="dist">&nbsp;</p><p id="passed"></p><p id="addr"></p><p id="pos">&nbsp;</p></div>
 <div class="low"><div><div class="limit">SPEED<br>LIMIT<b id="lim">--</b></div><p id="limr"></p></div><div class="spd" id="spd"><p id="mph">0</p><p>mph</p></div></div>
 </section>
 <section id="rail" aria-label="Guardrail" hidden><div><p id="rt"></p><p id="rd"></p><p id="rk"></p></div><div id="rb"></div></section>
@@ -93,7 +94,7 @@ function show(f,mph){
   const over=f?.limit?Math.round(mph)-f.limit:0;$('spd').className='spd'+(over>=10?' high':over>=3?' over':'');$('mph').textContent=Math.round(mph);const nl=!f&&here?eng.near(here[0],here[1],mph):null;$('lim').textContent=f?.limit??nl?.v??'--';$('limr').textContent=f?.limitRoad||nl?.road||'';
   $('road').textContent=f?f.road+(f.aka?' / '+f.aka:''):'Finding your road';$('road').className=f?.aka?'long':'';const way=f?f.heading:eng?.word||'';$('way').textContent=way;$('cty').textContent=f?(way?', ':'')+f.county+' County':way?'':idx?'Covers roads in Colorado':'Loading';
   $('mp').innerHTML=f?.milepost!=null?'<small>Mile</small>'+(Math.floor(f.milepost*100+1e-6)/100).toFixed(2):'';
-  const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';
+  const n=f?.ahead[0];$('nlab').textContent=n&&!f.direction?'Nearest cross street':'Next cross street';$('street').className=n?.name.length>14?'long':'';$('street').textContent=n?n.name:f?.direction?'None ahead':'\u2026';$('dist').textContent=n?E.distance(n.miles):'\u00a0';$('passed').textContent=f?.passed?'Last passed: '+f.passed:'';
   strip(f);rail(f);
 }
 // Guardrail: the run beside you or the next one, and a button to take out one that is not there. Taken out on this phone only.

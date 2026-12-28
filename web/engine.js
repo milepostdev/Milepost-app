@@ -57,14 +57,14 @@ class RoadEngine{
     if(best.line<0){if(still)return this.held;this.held=null;this.last=-1;this.sign=0;return null}
     const fresh=best.line!==this.last;if(fresh){this.sign=0;this.last=best.line}
     if((moving||fresh)&&Math.abs(best.along)>.3)this.sign=best.along>0?1:-1;
-    const l=this.lines[best.line],m=this.m=best.m,ahead=[];
+    const l=this.lines[best.line],m=this.m=best.m,ahead=[];let passed='';
     if(this.sign)for(const x of this.sign>0?l.x:[...l.x].reverse()){
-      const g=(x[0]-m)*this.sign;if(g>.008)ahead.push({name:x[1],miles:g});if(ahead.length===3)break}
+      const g=(x[0]-m)*this.sign;if(g>.008)ahead.push({name:x[1],miles:g});else passed=x[1];if(ahead.length===3)break}
     // No direction yet: name the closest cross street either way.
     else{let n=null;for(const x of l.x)if(!n||Math.abs(x[0]-m)<Math.abs(n[0]-m))n=x;if(n)ahead.push({name:n[1],miles:Math.abs(n[0]-m)})}
     const at=q=>(q||[]).find(z=>m>=z[0]&&m<=z[1]);
     const own=at(l.s)?.[2]??null;if(own!=null)this.limit={v:own,lat,lon,road:l.n};
-    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,way),milepost:l.k==='h'?m:null,limit:own,limitRoad:'',county:at(l.cr)?.[2]??l.c,ahead};
+    const f={road:l.n,aka:at(l.a)?.[2]||'',isHighway:l.k==='h',direction:this.dir(l,way),milepost:l.k==='h'?m:null,limit:own,limitRoad:'',county:at(l.cr)?.[2]??l.c,ahead,passed};
     if(moving){this.held=f;this.at=[lon,lat]}
     return f;
   }
