@@ -69,7 +69,7 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <section id="rail" aria-label="Guardrail" hidden><div><p id="rt"></p><p id="rd"></p><p id="rk"></p></div><div id="rb"></div></section>
 <section id="ra" aria-label="Guardrail changes" hidden><p id="rq"></p><div id="rc"></div></section>
 <svg id="strip" role="img" aria-label="Cross streets ahead"></svg>
-<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="mode">Screen: auto</button><button id="find" hidden>Turn on addresses</button><button id="keys" aria-expanded="false" aria-controls="set" hidden>Settings</button></div>
+<div class="ctl"><button class="main" id="gps" hidden>Use my GPS</button><button id="play">Pause</button><select id="route" aria-label="Demo drive"></select><button id="mode">Screen: auto</button><button id="hs">Hide my speed</button><button id="find" hidden>Turn on addresses</button><button id="keys" aria-expanded="false" aria-controls="set" hidden>Settings</button></div>
 <section id="set" hidden><h2>Settings</h2>
 <p>Better addresses (optional). The app works without this. A free ArcGIS key gives more exact house numbers. Get one at <a href="https://location.arcgis.com/pricing/">location.arcgis.com</a>, then paste it here. It stays on this phone.</p>
 <form id="key"><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove</button></form>
@@ -235,6 +235,10 @@ function sunUp(la,lo,t){
   return Math.sin(la*r)*Math.sin(dec)+Math.cos(la*r)*Math.cos(dec)*Math.cos(h)>-.0145;
 }
 function sky(la=38,lo=-103){if(Date.now()-sun<3e4)return;sun=Date.now();document.documentElement.dataset.mode=mode==='auto'?(sunUp(la,lo,sun)?'day':'night'):mode;$('mode').textContent='Screen: '+mode}
+// Hides only the current speed. The speed limit sign stays. Remembered on this phone.
+let noSpeed=false;try{noSpeed=localStorage.getItem('noSpeed')==='1'}catch{}
+const speedView=()=>{$('spd').hidden=noSpeed;$('hs').textContent=noSpeed?'Show my speed':'Hide my speed'};
+speedView();$('hs').onclick=()=>{noSpeed=!noSpeed;try{localStorage.setItem('noSpeed',noSpeed?'1':'0')}catch{}speedView()};
 sky();$('mode').onclick=()=>{mode=MODES[(MODES.indexOf(mode)+1)%3];try{localStorage.setItem('mode',mode)}catch{}sun=0;sky()};
 // Nearest address: with an ArcGIS key it looks up once each time you stop. Without one, only when tapped.
 let akey='',aat=null,abusy=false;try{akey=localStorage.getItem('arc')||''}catch{}
