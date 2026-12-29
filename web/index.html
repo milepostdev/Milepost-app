@@ -74,7 +74,8 @@ footer{border-top:2px solid var(--line);padding-top:14px;font-size:15px;max-widt
 <p>Better addresses (optional). The app works without this. A free ArcGIS key gives more exact house numbers. Get one at <a href="https://location.arcgis.com/pricing/">location.arcgis.com</a>, then paste it here. It stays on this phone.</p>
 <form id="key"><label for="ain">Address key (ArcGIS)<input id="ain" autocomplete="off" autocapitalize="off" spellcheck="false"></label><button class="main">Save</button><button type="button" id="kdel">Remove</button></form>
 <p id="kmsg" role="status"></p>
-<p id="gn"></p><div id="gl"></div></section>
+<p id="gn"></p><div id="gl"></div>
+<p id="count" hidden></p></section>
 <p id="note"></p>
 <footer><p><strong>Not an official source.</strong> Milepost is a personal project and is not affiliated with or endorsed by any government agency. Mileposts, road names, speed limits, guardrails, addresses and GPS positions can be wrong, late or missing. Posted signs and road conditions always come first. Confirm your location yourself before relying on it, especially in an emergency. Do not handle your phone while driving. Provided as is, with no warranty. Use at your own risk.</p></footer>
 <button class="main" id="fresh">Refresh</button>
@@ -154,7 +155,7 @@ async function sync(){
   busy=false;apply();
 }
 addEventListener('online',()=>sync());setInterval(()=>sync(),3e5);document.addEventListener('visibilitychange',()=>{if(!document.hidden)sync()});
-fetch('shared.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{DB=d.db||'';apply();sync()}).catch(()=>{});
+fetch('shared.json',{cache:'no-store'}).then(r=>r.json()).then(d=>{DB=d.db||'';apply();sync();tally()}).catch(()=>{});
 const did=id=>{clearTimeout(undo?.k);undo={id,t:Date.now(),k:setTimeout(()=>{undo=null;redraw()},WAIT)}};
 const words=(f,a,b,side)=>f.road+(f.isHighway?', mile '+a.toFixed(2)+' to '+b.toFixed(2):f.ahead[0]?', near '+f.ahead[0].name.slice(0,40):'')+', '+SIDE[side]+' side going '+(f.heading||'').toLowerCase();
 function rail(f){
@@ -191,6 +192,19 @@ function rail(f){
 const here0=()=>here||[0,0];
 // Refresh gets the newest version into the phone's saved copy, then reloads the same address. This also works from a home screen icon.
 try{const t=sessionStorage.getItem('fresh');if(t){sessionStorage.removeItem('fresh');$('ver').textContent='Refreshed at '+new Date(+t).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})+'. '+$('ver').textContent}}catch{}
+// Counter in Settings: one random code per phone and when it last opened the app. The code is only for this count and is not tied to guardrail changes.
+async function tally(){
+  if(!DB||hosted||document.hidden)return;
+  try{
+    let c=load('countCode','');if(!/^[a-z0-9]{12}$/.test(c)){c=[...crypto.getRandomValues(new Uint8Array(12))].map(n=>'abcdefghijkmnpqrstuvwxyz23456789'[n%32]||'z').join('');store('countCode',c)}
+    const day=new Date().toDateString();
+    if(load('countDay','')!==day){const r=await fetch(DB+'/phones/'+c+'.json',{method:'PUT',body:'{".sv":"timestamp"}'});if(r.ok)store('countDay',day)}
+    const r=await fetch(DB+'/phones.json',{cache:'no-store'});if(!r.ok)return;
+    const t=Object.values(await r.json()||{}),start=new Date().setHours(0,0,0,0),today=t.filter(x=>x>=start).length;
+    $('count').textContent='Phones using Milepost: '+today+' today, '+t.length+' total. Each phone is counted once a day by a random code, with no name or location.';$('count').hidden=false;
+  }catch{}
+}
+document.addEventListener('visibilitychange',()=>tally());
 // Each time the app opens or comes back, look for a newer version and load it, unless driving. A home screen icon can otherwise sit on an old copy.
 const VER=+($('ver').textContent.match(/Version (\d+)/)||[])[1]||0;
 async function newer(){
