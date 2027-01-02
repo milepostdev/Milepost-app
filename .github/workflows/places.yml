@@ -9,6 +9,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
       - run: python3 tools/fetch_places.py
       - name: Save to the raw-places branch
         run: |
