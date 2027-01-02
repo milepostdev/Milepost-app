@@ -30,7 +30,7 @@ def layer(u,name):
         out+=json.loads(get(u+'/query?f=geojson&outFields=*&outSR=4326&objectIds='+','.join(map(str,ids[i:i+100]))))['features']
     json.dump(out,open(f'raw/{name}.json','w'));print('FOUND',name,len(out),json.dumps(out[0])[:900] if out else '')
 def cdot():
-    for r in('https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Chain_Stations/FeatureServer','https://dtdapps.codot.gov/server/rest/services/Webapps/open_data_maintenance/FeatureServer'):
+    for r in('https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Chain_Stations/FeatureServer','https://services.arcgis.com/yzB9WM8W0BO3Ql7d/arcgis/rest/services/Rest_Areas/FeatureServer'):
         j=json.loads(get(r+'?f=json'));print('ROOT',r,[(l['id'],l['name']) for l in j['layers']])
         for l in j['layers']:
             n=l['name'].lower()
