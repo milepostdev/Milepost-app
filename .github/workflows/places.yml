@@ -1,0 +1,16 @@
+name: Download city limits, exits and bridges
+on:
+  workflow_dispatch:
+  push: { branches: [limits], paths: [tools/fetch_places.py] }
+permissions: { contents: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_places.py
+      - name: Save to the raw-places branch
+        run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout --orphan raw-places && git rm -rfq --cached . && git add -f raw && git commit -qm "Places" && git push -f origin raw-places
