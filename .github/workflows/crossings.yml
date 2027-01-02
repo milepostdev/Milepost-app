@@ -1,0 +1,16 @@
+name: Download railroad crossings
+on:
+  workflow_dispatch:
+  push: { branches: [limits], paths: [tools/fetch_crossings.py] }
+permissions: { contents: write }
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: python3 tools/fetch_crossings.py
+      - name: Save to the raw-crossings branch
+        run: |
+          git config user.name github-actions; git config user.email 41898282+github-actions[bot]@users.noreply.github.com
+          git checkout --orphan raw-crossings && git rm -rfq --cached . && git add -f raw && git commit -qm "Railroad crossings" && git push -f origin raw-crossings
